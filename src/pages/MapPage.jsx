@@ -1259,8 +1259,9 @@ export default function MapPage() {
                               fontWeight: 700
                             }}
                             onClick={() => handleContactOrg(org)}
+                            title="Save an inquiry note in Messages (for direct replies, use Email or Website)"
                           >
-                            <Icon name="message" size="0.9em" /> Message Coordinator
+                            <Icon name="message" size="0.9em" /> Save Inquiry
                           </button>
                           {org.website && org.website !== '#' && (
                             <a

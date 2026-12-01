@@ -31,6 +31,11 @@ export const userService = {
     });
   },
 
+  async getPointsHistory() {
+    const res = await request('/user/points/history');
+    return Array.isArray(res?.history) ? res.history : [];
+  },
+
   async getLeaderboard() {
     const res = await request('/leaderboard');
     return Array.isArray(res) ? { leaderboard: res } : res;

@@ -1,5 +1,5 @@
 import Icon from '../components/Icon';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import api from '../services/api';
 
@@ -12,13 +12,28 @@ const MEDAL = [
 const AVATAR_OPTIONS = ['leaf', 'sprout', 'trophy', 'globe', 'flame', 'award'];
 
 export default function ProfilePage() {
-  const { user, setUser, leaderboard, addToast } = useApp();
+  const { user, setUser, leaderboard, addToast, refreshUserData } = useApp();
   const [activeTab, setActiveTab] = useState('stats');
   const [editing, setEditing] = useState(false);
   const [formName, setFormName] = useState(user.name || '');
   const [formHostel, setFormHostel] = useState(user.hostel || '');
   const [formAvatar, setFormAvatar] = useState(user.avatar || 'leaf');
   const [saving, setSaving] = useState(false);
+  const [pointsHistory, setPointsHistory] = useState([]);
+
+  useEffect(() => {
+    refreshUserData();
+    api.user.getPointsHistory()
+      .then(list => setPointsHistory(list))
+      .catch(() => {});
+  }, [refreshUserData, user.points]);
+
+  const handleTabChange = (tabId) => {
+    setActiveTab(tabId);
+    if (tabId === 'leaderboard') {
+      refreshUserData();
+    }
+  };
 
   // Combine live backend leaderboard with user if needed
   const combinedBoard = [...(leaderboard || [])];
@@ -185,7 +200,7 @@ export default function ProfilePage() {
                   role="tab"
                   id={`profile-tab-${t.id}`}
                   className={`tab-btn${activeTab === t.id ? ' active' : ''}`}
-                  onClick={() => setActiveTab(t.id)}
+                  onClick={() => handleTabChange(t.id)}
                   aria-selected={activeTab === t.id}
                   aria-controls={`profile-panel-${t.id}`}
                 >
@@ -252,6 +267,24 @@ export default function ProfilePage() {
                     <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
                       Score 90%+ on the Eco Quiz or keep up your recycling streak to unlock badges!
                     </p>
+                  )}
+
+                  <hr style={{ margin: '1.5rem 0', border: 'none', borderTop: '1px solid var(--border-card)' }} />
+                  <h4 style={{ marginBottom: '0.75rem', fontSize: '0.95rem' }}><Icon name="clock" /> Recent Eco Points Activity</h4>
+                  {pointsHistory.length === 0 ? (
+                    <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>No activity logged yet.</p>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', maxHeight: '220px', overflowY: 'auto' }}>
+                      {pointsHistory.slice(0, 10).map(entry => (
+                        <div
+                          key={entry.id}
+                          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.84rem', padding: '0.45rem 0.65rem', background: 'var(--bg)', borderRadius: '8px' }}
+                        >
+                          <span style={{ color: 'var(--text-primary)' }}>{entry.reason}</span>
+                          <strong style={{ color: 'var(--primary)', whiteSpace: 'nowrap', marginLeft: '0.5rem' }}>+{entry.amount} pts</strong>
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </div>
               </div>

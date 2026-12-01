@@ -46,6 +46,8 @@ router.put('/profile', requireAuth, asyncHandler(async (req, res) => {
   });
 }));
 
+const MAX_DAILY_ACTION_POINTS = 150;
+
 router.post('/points', requireAuth, asyncHandler(async (req, res) => {
   const rawAmount = Number(req.body?.amount);
   const reason = typeof req.body?.reason === 'string' && req.body.reason.trim()
@@ -55,9 +57,26 @@ router.post('/points', requireAuth, asyncHandler(async (req, res) => {
   if (!Number.isFinite(rawAmount) || rawAmount <= 0 || rawAmount > 200) {
     return res.status(400).json({ error: 'Points amount must be between 1 and 200.' });
   }
-  const amount = Math.round(rawAmount);
+  const requestedAmount = Math.round(rawAmount);
 
-  const updatedRow = await withTransaction(async (client) => {
+  const result = await withTransaction(async (client) => {
+    const { rows: todayRows } = await client.query(
+      `SELECT COALESCE(SUM(amount), 0)::int AS total
+       FROM points_ledger
+       WHERE user_id = $1
+         AND source = 'action'
+         AND created_at >= DATE_TRUNC('day', NOW() AT TIME ZONE 'UTC')`,
+      [req.user.id]
+    );
+    const usedToday = Number(todayRows[0]?.total) || 0;
+    const remaining = Math.max(0, MAX_DAILY_ACTION_POINTS - usedToday);
+
+    if (remaining === 0) {
+      const { rows: currentRows } = await client.query('SELECT * FROM users WHERE id = $1', [req.user.id]);
+      return { userRow: currentRows[0], awarded: 0, capReached: true };
+    }
+
+    const amount = Math.min(requestedAmount, remaining);
     const { rows } = await client.query(
       'UPDATE users SET points = points + $1 WHERE id = $2 RETURNING *',
       [amount, req.user.id]
@@ -67,12 +86,20 @@ router.post('/points', requireAuth, asyncHandler(async (req, res) => {
        VALUES ($1, $2, $3, $4, 'action')`,
       [`pts_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, req.user.id, amount, reason]
     );
-    return rows[0];
+    return {
+      userRow: rows[0],
+      awarded: amount,
+      capReached: amount < requestedAmount || usedToday + amount >= MAX_DAILY_ACTION_POINTS,
+    };
   });
 
-  const cleanUser = sanitizeUser(updatedRow);
+  const cleanUser = sanitizeUser(result.userRow);
   return res.json({
-    message: `Awarded ${amount} eco-points.`,
+    message: result.awarded === 0
+      ? `Daily quiz & game point limit (${MAX_DAILY_ACTION_POINTS} pts) reached. Try again tomorrow!`
+      : `Awarded ${result.awarded} eco-points.`,
+    awarded: result.awarded,
+    capReached: result.capReached,
     points: cleanUser.points,
     user: cleanUser,
   });

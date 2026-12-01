@@ -80,6 +80,8 @@ router.post('/log', requireAuth, asyncHandler(async (req, res) => {
     message: 'Recycling action logged successfully.',
     user: sanitizeUser(userRow),
     mealsAvailable: Number(statsRow?.meals_available) || 0,
+    totalRecycled: Number(statsRow?.total_recycled) || 0,
+    totalCo2SavedKg: Math.round(Number(statsRow?.total_co2_saved_kg) || 0),
   });
 }));
 

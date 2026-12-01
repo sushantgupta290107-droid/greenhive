@@ -35,6 +35,7 @@ export function AppProvider({ children }) {
   });
 
   const [mealsAvailable, setMealsAvailable] = useState(0);
+  const [communityStats, setCommunityStats] = useState({ totalRecycled: 0, totalCo2SavedKg: 0 });
   const [lastLoggedAction, setLastLoggedAction] = useState(null);
   const [threads, setThreads] = useState([]);
   const [activeThreadId, setActiveThreadId] = useState(null);
@@ -113,6 +114,12 @@ export function AppProvider({ children }) {
       const statsRes = await api.recycling.getStats();
       if (statsRes && typeof statsRes.mealsAvailable === 'number') {
         setMealsAvailable(statsRes.mealsAvailable);
+      }
+      if (statsRes && typeof statsRes.totalRecycled === 'number') {
+        setCommunityStats({
+          totalRecycled: statsRes.totalRecycled,
+          totalCo2SavedKg: statsRes.totalCo2SavedKg || 0,
+        });
       }
     } catch (err) {
       console.warn('Backend stats fetch failed:', err.message);
@@ -321,14 +328,16 @@ export function AppProvider({ children }) {
 
   // ── Award Points ────────────────────────────────────────────────────────────
   const awardPoints = useCallback(async (amount, reason) => {
-    setUser(prev => ({ ...prev, points: (prev.points || 0) + amount }));
-    addToast('leaf', `+${amount} pts`, reason);
-
     try {
       const reasonStr = typeof reason === 'string' ? reason : 'Eco challenge reward';
       const res = await api.user.awardPoints(amount, reasonStr);
       if (res && res.user) {
         setUser(res.user);
+      }
+      if (res?.awarded === 0) {
+        addToast('info', 'Daily Limit Reached', res.message);
+      } else {
+        addToast('leaf', `+${res?.awarded || amount} pts`, reason);
       }
     } catch (err) {
       console.warn('Failed to sync awarded points with backend:', err.message);
@@ -367,6 +376,12 @@ export function AppProvider({ children }) {
       if (res && res.user) {
         setUser(res.user);
       }
+      if (res && typeof res.totalRecycled === 'number') {
+        setCommunityStats({
+          totalRecycled: res.totalRecycled,
+          totalCo2SavedKg: res.totalCo2SavedKg || 0,
+        });
+      }
     } catch (err) {
       console.warn('Failed to log recycling to backend:', err.message);
     }
@@ -390,6 +405,12 @@ export function AppProvider({ children }) {
       }
       if (res && typeof res.mealsAvailable === 'number') {
         setMealsAvailable(res.mealsAvailable);
+      }
+      if (res && typeof res.totalRecycled === 'number') {
+        setCommunityStats({
+          totalRecycled: res.totalRecycled,
+          totalCo2SavedKg: res.totalCo2SavedKg || 0,
+        });
       }
     } catch (err) {
       console.warn('Failed to log donation to backend:', err.message);
@@ -481,6 +502,7 @@ export function AppProvider({ children }) {
       incrementDonated,
       claimMeal,
       mealsAvailable,
+      communityStats,
       lastLoggedAction,
       logout,
       threads,
