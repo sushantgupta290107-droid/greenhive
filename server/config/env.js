@@ -8,10 +8,24 @@ const JWT_SECRET = process.env.JWT_SECRET || (NODE_ENV === 'production' ? '' : '
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
 
 const rawOrigins = process.env.CORS_ORIGIN || '';
-const CORS_ORIGINS = rawOrigins
+const envOrigins = rawOrigins
   .split(',')
   .map(s => s.trim())
   .filter(Boolean);
+
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://greenhive-navy.vercel.app',
+  'http://localhost:5173',
+];
+
+const CORS_ORIGINS = Array.from(new Set([...DEFAULT_ALLOWED_ORIGINS, ...envOrigins]));
+
+function isOriginAllowed(origin) {
+  if (!origin) return true;
+  if (CORS_ORIGINS.includes('*') || CORS_ORIGINS.includes(origin)) return true;
+  if (/^https:\/\/greenhive(-[a-z0-9-]+)?\.vercel\.app$/i.test(origin)) return true;
+  return false;
+}
 
 module.exports = {
   NODE_ENV,
@@ -20,5 +34,6 @@ module.exports = {
   JWT_SECRET,
   JWT_EXPIRES_IN,
   CORS_ORIGINS,
+  isOriginAllowed,
   isProduction: NODE_ENV === 'production',
 };

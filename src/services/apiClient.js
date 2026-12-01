@@ -3,7 +3,10 @@
  * Centralized HTTP request client with Bearer authorization and error handling.
  */
 
-const RAW_API_BASE = (import.meta.env.VITE_API_URL || '/api').trim();
+const DEFAULT_API_BASE = import.meta.env.PROD
+  ? 'https://greenhive.onrender.com/api'
+  : '/api';
+const RAW_API_BASE = (import.meta.env.VITE_API_URL || DEFAULT_API_BASE).trim();
 export const API_BASE_URL = RAW_API_BASE.replace(/\/+$/, '');
 
 export function getSocketBaseUrl() {

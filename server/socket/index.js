@@ -14,11 +14,7 @@ function initSocket(httpServer) {
   ioInstance = new Server(httpServer, {
     cors: {
       origin: (origin, callback) => {
-        if (!origin) return callback(null, true);
-        if (env.CORS_ORIGINS.length === 0 || env.CORS_ORIGINS.includes('*')) {
-          return callback(null, true);
-        }
-        if (env.CORS_ORIGINS.includes(origin)) {
+        if (env.isOriginAllowed(origin)) {
           return callback(null, true);
         }
         return callback(new Error('CORS origin not allowed'));
