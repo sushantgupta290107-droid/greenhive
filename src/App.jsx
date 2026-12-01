@@ -5,6 +5,7 @@ import { disconnectSocket } from './services/socketClient';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import ToastContainer from './components/ToastContainer';
+import ServerWakeBanner from './components/ServerWakeBanner';
 import LoginPage from './pages/LoginPage';
 import HomePage from './pages/HomePage';
 import RecyclingPage from './pages/RecyclingPage';
@@ -66,13 +67,16 @@ export default function App() {
     return () => window.removeEventListener('gh-unauthorized', onUnauthorized);
   }, []);
 
-  if (!isAuthenticated) {
-    return <LoginPage onLogin={() => setIsAuthenticated(true)} />;
-  }
-
   return (
-    <AppProvider>
-      <AppContent />
-    </AppProvider>
+    <>
+      <ServerWakeBanner />
+      {!isAuthenticated ? (
+        <LoginPage onLogin={() => setIsAuthenticated(true)} />
+      ) : (
+        <AppProvider>
+          <AppContent />
+        </AppProvider>
+      )}
+    </>
   );
 }

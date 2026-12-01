@@ -1,8 +1,10 @@
 import Icon from './Icon';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { recyclingService } from '../services';
+import { useApp } from '../context/AppContext';
 
 export default function SortingGuide() {
+  const { incrementRecycled, addToast } = useApp();
   const [categories,    setCategories]    = useState([]);
   const [loading,       setLoading]       = useState(true);
   const [activeFilter,  setActiveFilter]  = useState('all');
@@ -143,7 +145,7 @@ export default function SortingGuide() {
               onClick={() => setActiveFilter(cat.id)}
               aria-pressed={activeFilter === cat.id}
             >
-              <span role="img" aria-hidden="true">{cat.emoji}</span> {cat.label.split(' ')[0]}
+              <Icon name={cat.emoji || 'recycle'} /> {cat.label.split(' ')[0]}
             </button>
           ))}
         </div>
@@ -156,8 +158,19 @@ export default function SortingGuide() {
             className="guide-card-tile"
             id={`category-card-${cat.id}`}
             role="listitem"
-            style={{ '--cat-color': cat.color, '--cat-bg': cat.bgColor }}
+            style={{ '--cat-color': cat.color, '--cat-bg': cat.bgColor, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}
           >
+            <div
+              onClick={() => openSheet(cat.id)}
+              style={{ width: '100%', height: '140px', overflow: 'hidden', cursor: 'pointer', background: cat.bgColor }}
+            >
+              <img
+                src={`/images/recycling/${cat.id}.jpg`}
+                alt={cat.label}
+                style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                loading="lazy"
+              />
+            </div>
             <button
               ref={el => { triggerRefs.current[cat.id] = el; }}
               id={`guide-tile-btn-${cat.id}`}
@@ -167,7 +180,9 @@ export default function SortingGuide() {
               aria-expanded={openCategory === cat.id}
             >
               <span className="guide-tile-accent" aria-hidden="true" />
-              <span className="guide-tile-icon" aria-hidden="true" style={{ fontSize: '1.25rem' }}>{cat.emoji}</span>
+              <span className="guide-tile-icon" aria-hidden="true" style={{ fontSize: '1.25rem', color: cat.color }}>
+                <Icon name={cat.emoji || 'recycle'} />
+              </span>
               <span className="guide-tile-text">
                 <span className="guide-tile-label">{cat.label}</span>
                 <span className="guide-tile-hint">
@@ -206,7 +221,9 @@ export default function SortingGuide() {
 
             <header className="guide-sheet-header" style={{ '--cat-color': category.color }}>
               <div className="guide-sheet-title-row">
-                <span className="guide-sheet-icon" aria-hidden="true" style={{ fontSize: '1.5rem' }}>{category.emoji}</span>
+                <span className="guide-sheet-icon" aria-hidden="true" style={{ fontSize: '1.5rem', color: category.color }}>
+                  <Icon name={category.emoji || 'recycle'} />
+                </span>
                 <div>
                   <h2 className="guide-sheet-title">{category.label}</h2>
                   <p className="guide-sheet-summary">{category.summary}</p>
@@ -224,16 +241,24 @@ export default function SortingGuide() {
             </header>
 
             <div className="guide-sheet-body">
+              <div style={{ borderRadius: '12px', overflow: 'hidden', marginBottom: '1rem', maxHeight: '200px' }}>
+                <img
+                  src={`/images/recycling/${category.id}.jpg`}
+                  alt={category.label}
+                  style={{ width: '100%', height: '200px', objectFit: 'cover', display: 'block' }}
+                />
+              </div>
+
               <section className="guide-sheet-section" aria-label="Pro tip">
                 <div className="guide-sheet-tip-block">
                   <span className="guide-tip-icon" aria-hidden="true"><Icon name="lightbulb" /></span>
                   <p className="guide-tip-text">
                     {category.id === 'paper'   && 'Flatten all cardboard before putting it out — it doubles how much fits in a bin.'}
-                    {category.id === 'plastic'  && 'Check the number inside the triangle. Numbers 1 and 2 are most widely accepted at kerbside.'}
-                    {category.id === 'glass'    && 'Never break glass intentionally — loose shards are a hazard for recycling workers.'}
-                    {category.id === 'metal'    && 'Crush aluminium cans — a crushed can takes up 40% less space in your bin.'}
-                    {category.id === 'organic'  && 'Layer greens (wet food scraps) with browns (dry leaves, cardboard) for fast, odour-free compost.'}
-                    {category.id === 'ewaste'   && 'Most large electronics retailers have free take-back bins near the entrance.'}
+                    {category.id === 'plastic' && 'Check the number inside the triangle. Numbers 1 and 2 are most widely accepted at kerbside.'}
+                    {category.id === 'glass'   && 'Never break glass intentionally — loose shards are a hazard for recycling workers.'}
+                    {category.id === 'metal'   && 'Crush aluminium cans — a crushed can takes up 40% less space in your bin.'}
+                    {category.id === 'organic' && 'Layer greens (wet food scraps) with browns (dry leaves, cardboard) for fast, odour-free compost.'}
+                    {category.id === 'ewaste'  && 'Most large electronics retailers have free take-back bins near the entrance.'}
                   </p>
                 </div>
               </section>
@@ -279,13 +304,24 @@ export default function SortingGuide() {
                 <p className="guide-dyk-text">{category.didYouKnow}</p>
               </section>
 
-              <div className="guide-sheet-cta">
+              <div className="guide-sheet-cta" style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+                <button
+                  className="btn btn-primary"
+                  style={{ flex: 1 }}
+                  onClick={() => {
+                    incrementRecycled(category.label);
+                    addToast('recycle', '+15 pts', `Logged ${category.label} recycling!`);
+                    closeSheet();
+                  }}
+                >
+                  <Icon name="recycle" /> {category.cta || `Log ${category.label}`} (+15 pts)
+                </button>
                 <button
                   className="btn btn-ghost guide-sheet-back-btn"
                   onClick={closeSheet}
                   id="guide-sheet-back-btn"
                 >
-                  ← Back to Guide
+                  ← Back
                 </button>
               </div>
             </div>

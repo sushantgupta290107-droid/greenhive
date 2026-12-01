@@ -12,35 +12,35 @@
         "phase": "Collection",
         "title": "Segregate at Source",
         "detail": "Paper waste (newspapers, cardboard, office paper) is separated into the dry blue bin at home or school. Wet/greasy paper (pizza boxes, used napkins) goes to wet waste.",
-        "image": "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=600&q=80"
+        "image": "/images/recycling/paper.jpg"
       },
       {
         "step": 2,
         "phase": "Collection",
         "title": "Kabbadiwala / Drop-off",
         "detail": "Dry paper is sold to local kabbadiwalas or deposited at municipal dry waste collection centres (DWCCs). Large batches go directly to scrap dealers.",
-        "image": "https://images.unsplash.com/photo-1532996122724-e3c354a0b15b?w=600&q=80"
+        "image": "/images/recycling/paper.jpg"
       },
       {
         "step": 3,
         "phase": "Sorting",
         "title": "Grading & Sorting",
         "detail": "At the paper mill or MRF (Material Recovery Facility), paper is sorted by grade: newsprint, cardboard, white office paper, mixed paper. Contaminated lots are removed.",
-        "image": "https://images.unsplash.com/photo-1601584115197-04ecc0da31d7?w=600&q=80"
+        "image": "/images/recycling/paper.jpg"
       },
       {
         "step": 4,
         "phase": "Processing",
         "title": "Pulping & De-inking",
         "detail": "Sorted paper is shredded and mixed with water to form pulp. De-inking chemicals remove ink and contaminants. The pulp is cleaned, filtered, and bleached.",
-        "image": "https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=600&q=80"
+        "image": "/images/recycling/paper.jpg"
       },
       {
         "step": 5,
         "phase": "End Product",
         "title": "New Paper Made",
         "detail": "The clean pulp is spread on a wire mesh, pressed, dried, and rolled into new paper. Recycling 1 tonne of paper saves 17 trees, 7,000 litres of water, and 4,100 kWh of energy.",
-        "image": "https://images.unsplash.com/photo-1481627834876-b7833e8f5570?w=600&q=80"
+        "image": "/images/recycling/paper.jpg"
       }
     ]
   },
@@ -57,35 +57,35 @@
         "phase": "Collection",
         "title": "Separate Dry Plastic",
         "detail": "Clean, dry plastic bottles, containers, and bags go into the blue dry waste bin. Rinse containers before discarding — food residue contaminates the entire batch.",
-        "image": "https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?w=600&q=80"
+        "image": "/images/recycling/plastic.jpg"
       },
       {
         "step": 2,
         "phase": "Collection",
         "title": "EPR Collection Points",
         "detail": "Under CPCB EPR Rules, producers must operate take-back points. Karo Sambhav, Attero, and municipal DWCCs accept plastic from the public for free.",
-        "image": "https://images.unsplash.com/photo-1567615370863-7df33c266d0d?w=600&q=80"
+        "image": "/images/recycling/plastic.jpg"
       },
       {
         "step": 3,
         "phase": "Sorting",
         "title": "Resin Identification & Sorting",
         "detail": "Workers at MRFs sort plastic by resin code (PET #1, HDPE #2, PVC #3, LDPE #4, PP #5, PS #6). Only #1 and #2 are widely recycled in India.",
-        "image": "https://images.unsplash.com/photo-1611284446314-60a58ac0deb9?w=600&q=80"
+        "image": "/images/recycling/plastic.jpg"
       },
       {
         "step": 4,
         "phase": "Processing",
         "title": "Shredding, Washing & Pelletising",
         "detail": "Sorted plastic is shredded into flakes, washed with hot water to remove labels and adhesives, dried, then melted and extruded into plastic pellets (nurdles).",
-        "image": "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=600&q=80"
+        "image": "/images/recycling/plastic.jpg"
       },
       {
         "step": 5,
         "phase": "End Product",
         "title": "New Plastic Products",
         "detail": "Pellets are sold to manufacturers to make new products: PET bottles become polyester fibre for clothes; HDPE becomes pipes, bins, and bottles. Recycling plastic reduces oil consumption and CO₂ by up to 60%.",
-        "image": "https://images.unsplash.com/photo-1484557052118-f32bd25b45b5?w=600&q=80"
+        "image": "/images/recycling/plastic.jpg"
       }
     ]
   },
@@ -102,35 +102,35 @@
         "phase": "Collection",
         "title": "Book Free Doorstep Pickup",
         "detail": "Schedule a free pickup via Karo Sambhav, Attero, or your state's e-waste portal. CPCB-authorised producers (Samsung, Apple, HP, etc.) are mandated to offer take-back under E-Waste (Management) Rules, 2022.",
-        "image": "https://images.unsplash.com/photo-1631700611307-37dbcb89ef7e?w=600&q=80"
+        "image": "/images/recycling/ewaste.jpg"
       },
       {
         "step": 2,
         "phase": "Sorting",
         "title": "Dismantling & Component Sorting",
         "detail": "At authorised dismantlers, devices are manually taken apart. Batteries, circuit boards, cables, and plastics are sorted separately. CRT monitors require special mercury handling.",
-        "image": "https://images.unsplash.com/photo-1518770660439-4636190af475?w=600&q=80"
+        "image": "/images/recycling/ewaste.jpg"
       },
       {
         "step": 3,
         "phase": "Processing",
         "title": "Metal Recovery",
         "detail": "Circuit boards are processed hydrometallurgically (acid leaching) to extract gold, silver, copper, and palladium. Attero's facility recovers >99% of these metals. Plastics from casings are shredded and repelletised.",
-        "image": "https://images.unsplash.com/photo-1563770660941-20978e870e26?w=600&q=80"
+        "image": "/images/recycling/ewaste.jpg"
       },
       {
         "step": 4,
         "phase": "Processing",
         "title": "Safe Disposal of Hazardous Parts",
         "detail": "Lead, mercury, cadmium, and brominated flame retardants are neutralised or encapsulated and sent to authorised hazardous waste treatment, storage, and disposal facilities (TSDFs) approved by CPCB.",
-        "image": "https://images.unsplash.com/photo-1597346908500-28cfa8a5eaa7?w=600&q=80"
+        "image": "/images/recycling/ewaste.jpg"
       },
       {
         "step": 5,
         "phase": "End Product",
         "title": "Precious Metals & New Materials",
         "detail": "Recovered gold, silver, and copper re-enter the metals market. 1 million mobile phones yield ~15 kg of gold, ~150 kg of copper, ~350 kg of silver. Recycled plastic becomes new electronic casings.",
-        "image": "https://images.unsplash.com/photo-1509395176047-4a66953fd231?w=600&q=80"
+        "image": "/images/recycling/ewaste.jpg"
       }
     ]
   },
@@ -147,28 +147,28 @@
         "phase": "Collection",
         "title": "Separate Glass Waste",
         "detail": "Bottles, jars, and broken glassware go into a separate container or the dry waste bin. Remove metal caps and plastic lids. Wrap broken glass safely before disposal.",
-        "image": "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=600&q=80"
+        "image": "/images/recycling/glass.jpg"
       },
       {
         "step": 2,
         "phase": "Sorting",
         "title": "Colour Sorting",
         "detail": "At processing facilities, glass is sorted by colour: clear (flint), brown (amber), and green. Mixed-colour glass becomes lower-grade cullet. Ceramics and heat-resistant glass are removed as contaminants.",
-        "image": "https://images.unsplash.com/photo-1570170531254-1d8af1a3e7f3?w=600&q=80"
+        "image": "/images/recycling/glass.jpg"
       },
       {
         "step": 3,
         "phase": "Processing",
         "title": "Crushing & Melting",
         "detail": "Sorted glass is crushed into cullet (small pieces), washed, and fed into a furnace at 1500°C alongside raw materials (sand, soda ash, limestone). Cullet melts at lower temperatures, saving 25% energy vs virgin glass.",
-        "image": "https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=600&q=80"
+        "image": "/images/recycling/glass.jpg"
       },
       {
         "step": 4,
         "phase": "End Product",
         "title": "New Glass Products",
         "detail": "Molten glass is moulded into new bottles, jars, or fibreglass insulation. Glass can be recycled 100% indefinitely without quality loss. Every tonne recycled saves 315 kg of CO₂.",
-        "image": "https://images.unsplash.com/photo-1481627834876-b7833e8f5570?w=600&q=80"
+        "image": "/images/recycling/glass.jpg"
       }
     ]
   },
@@ -185,28 +185,28 @@
         "phase": "Collection",
         "title": "Sell to Kabbadiwala",
         "detail": "Metal cans, tins, foil, and scrap are best sold directly to local kabbadiwalas who pay by weight. Large appliances are collected by municipal scrap dealers or e-waste handlers for refrigerants (A/C, refrigerators).",
-        "image": "https://images.unsplash.com/photo-1532996122724-e3c354a0b15b?w=600&q=80"
+        "image": "/images/recycling/metal.jpg"
       },
       {
         "step": 2,
         "phase": "Sorting",
         "title": "Ferrous vs Non-Ferrous",
         "detail": "Magnets separate iron and steel (ferrous) from aluminium, copper, and brass (non-ferrous). Each stream has different melt points and buyers — non-ferrous metals fetch higher prices.",
-        "image": "https://images.unsplash.com/photo-1601584115197-04ecc0da31d7?w=600&q=80"
+        "image": "/images/recycling/metal.jpg"
       },
       {
         "step": 3,
         "phase": "Processing",
         "title": "Shredding & Smelting",
         "detail": "Metal is shredded, de-coated, and fed into an electric arc furnace (steel) or reverberatory furnace (aluminium). Impurities are skimmed off. Recycled aluminium uses 95% less energy than smelting bauxite ore.",
-        "image": "https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=600&q=80"
+        "image": "/images/recycling/metal.jpg"
       },
       {
         "step": 4,
         "phase": "End Product",
         "title": "New Metal Products",
         "detail": "Recycled steel becomes rebar, car parts, and appliances. Recycled aluminium becomes new cans, aircraft parts, and packaging. Metals can be recycled infinitely — India's steel recycling rate is ~25%.",
-        "image": "https://images.unsplash.com/photo-1509395176047-4a66953fd231?w=600&q=80"
+        "image": "/images/recycling/metal.jpg"
       }
     ]
   },
@@ -223,28 +223,28 @@
         "phase": "Collection",
         "title": "Wet Green Bin",
         "detail": "Food scraps, vegetable peels, cooked food leftovers, and garden waste go into the green/wet bin as mandated under SWM Rules, 2016. Line with a newspaper instead of a plastic bag.",
-        "image": "https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?w=600&q=80"
+        "image": "/images/recycling/organic.jpg"
       },
       {
         "step": 2,
         "phase": "Sorting",
         "title": "Removal of Contaminants",
         "detail": "Non-organic contaminants (plastic wrapping, stickers, rubber bands) are removed by hand at the biogas plant or composting facility. Presence of plastic reduces the quality of the final compost.",
-        "image": "https://images.unsplash.com/photo-1567615370863-7df33c266d0d?w=600&q=80"
+        "image": "/images/recycling/organic.jpg"
       },
       {
         "step": 3,
         "phase": "Processing",
         "title": "Composting or Biogas Digestion",
         "detail": "Option A (Composting): Organic waste is piled in windrows, aerated, and allowed to decompose over 30–60 days into dark, rich compost. Option B (Biogas): Waste is fed into an anaerobic digester where bacteria produce biogas (CH₄) and bio-slurry.",
-        "image": "https://images.unsplash.com/photo-1416879595882-3373a0480b5b?w=600&q=80"
+        "image": "/images/recycling/organic.jpg"
       },
       {
         "step": 4,
         "phase": "End Product",
         "title": "Compost & Biogas",
         "detail": "Compost enriches agricultural soil, reducing chemical fertiliser dependency. Biogas powers stoves and generators. In India, the National Biogas and Manure Management Programme (NBMMP) subsidises home biogas plants.",
-        "image": "https://images.unsplash.com/photo-1466692476868-aef1dfb1e735?w=600&q=80"
+        "image": "/images/recycling/organic.jpg"
       }
     ]
   }

@@ -264,7 +264,7 @@ export default function MapPage() {
       const saved = localStorage.getItem('gh-user-loc');
       if (saved) return JSON.parse(saved);
     } catch (_) {}
-    return [23.2599, 77.4126]; // Default: Campus / Hostel Block A
+    return null;
   });
 
   const [mapCenter, setMapCenter]             = useState(() => {
@@ -272,19 +272,50 @@ export default function MapPage() {
       const saved = localStorage.getItem('gh-user-loc');
       if (saved) return JSON.parse(saved);
     } catch (_) {}
-    return [23.2599, 77.4126];
+    return [22.9, 78.9629];
   });
 
-  const [mapZoom, setMapZoom]                 = useState(13);
+  const [mapZoom, setMapZoom]                 = useState(() => (localStorage.getItem('gh-user-loc') ? 12 : 5));
   const [filterOpen, setFilterOpen]           = useState(false);
   const [osmPins, setOsmPins]                 = useState([]);
   const [osmLoading, setOsmLoading]           = useState(false);
-  const [osmStatus, setOsmStatus]             = useState('Showing current location');
+  const [osmStatus, setOsmStatus]             = useState('Detecting your real-time location…');
   const [showLegend, setShowLegend]           = useState(false);
   const [isLocating, setIsLocating]           = useState(false);
+  const [showAddSpot, setShowAddSpot]         = useState(false);
+  const [spotForm, setSpotForm]               = useState({ name: '', type: 'community', note: '', hours: '8:00 AM - 8:00 PM' });
+  const [savingSpot, setSavingSpot]           = useState(false);
 
   const mapRef = useRef(null);
   const userMarkerRef = useRef(null);
+
+  const loadLiveAreaData = useCallback(async (coords, basePins = null) => {
+    if (!coords) return;
+    setOsmLoading(true);
+    setOsmStatus('Fetching live recycling spots & AQI near you…');
+    try {
+      const [liveEnv, osmResults] = await Promise.all([
+        mapService.getEnvironmentalData(coords).catch(() => null),
+        fetchOverpassRecycling(coords[0], coords[1], 15).catch(() => []),
+      ]);
+      if (Array.isArray(liveEnv) && liveEnv.length > 0) {
+        setEnvData(liveEnv);
+      }
+      const existing = basePins || defaultLocations;
+      const merged = [...existing];
+      for (const pin of osmResults) {
+        if (!merged.some(m => m.id === pin.id)) merged.push(pin);
+      }
+      setOsmPins(merged);
+      setOsmStatus(
+        osmResults.length > 0
+          ? `Found ${osmResults.length} live OpenStreetMap recycling points near you`
+          : `Showing ${merged.length} community recycling hubs`
+      );
+    } finally {
+      setOsmLoading(false);
+    }
+  }, [defaultLocations]);
 
   // Fetch organizations, AQI data, and recycling hubs from Neon backend
   useEffect(() => {
@@ -294,7 +325,7 @@ export default function MapPage() {
         if (mounted && Array.isArray(data)) setOrganizationsData(data);
       })
       .catch(() => {});
-    mapService.getEnvironmentalData()
+    mapService.getEnvironmentalData(userLocation)
       .then(data => {
         if (mounted && Array.isArray(data)) setEnvData(data);
       })
@@ -303,26 +334,60 @@ export default function MapPage() {
       .then(data => {
         if (mounted && Array.isArray(data)) {
           setDefaultLocations(data);
-          setOsmPins(data);
+          setOsmPins(prev => {
+            const next = [...data];
+            for (const p of prev) {
+              if (!next.some(d => d.id === p.id)) next.push(p);
+            }
+            return next;
+          });
         }
       })
       .catch(() => {});
     return () => { mounted = false; };
   }, []);
 
-  // Auto-detect browser location on mount
+  // Auto-detect real location via GPS (with free IP geolocation fallback) and center map
   useEffect(() => {
+    let cancelled = false;
+
+    const applyDetectedPos = (pos, label) => {
+      if (cancelled) return;
+      setUserLocation(pos);
+      setMapCenter(pos);
+      setMapZoom(12);
+      try { localStorage.setItem('gh-user-loc', JSON.stringify(pos)); } catch (_) {}
+      if (mapRef.current) {
+        try { mapRef.current.flyTo(pos, 12, { duration: 1.0 }); } catch (_) {}
+      }
+      setOsmStatus(label);
+      loadLiveAreaData(pos);
+    };
+
+    const fallbackIpLocation = async () => {
+      try {
+        const res = await fetch('https://get.geojs.io/v1/ip/geo.json');
+        if (!res.ok) return;
+        const geo = await res.json();
+        const lat = Number(geo.latitude);
+        const lon = Number(geo.longitude);
+        if (Number.isFinite(lat) && Number.isFinite(lon)) {
+          applyDetectedPos([lat, lon], `Centered near ${geo.city || 'your area'} (IP location)`);
+        }
+      } catch (_) {}
+    };
+
     if ('geolocation' in navigator) {
       navigator.geolocation.getCurrentPosition(
-        ({ coords }) => {
-          const pos = [coords.latitude, coords.longitude];
-          setUserLocation(pos);
-          try { localStorage.setItem('gh-user-loc', JSON.stringify(pos)); } catch (_) {}
-        },
-        () => {},
-        { timeout: 8000, maximumAge: 60000 }
+        ({ coords }) => applyDetectedPos([coords.latitude, coords.longitude], 'Centered on your live GPS location'),
+        () => fallbackIpLocation(),
+        { timeout: 7000, maximumAge: 60000 }
       );
+    } else {
+      fallbackIpLocation();
     }
+
+    return () => { cancelled = true; };
   }, []);
 
   const showOrgs      = activeLayer === 'orgs'      || activeLayer === 'both';
@@ -336,7 +401,9 @@ export default function MapPage() {
   // Compute distance and use case for each organization, then filter & sort
   const filteredOrgs = (organizationsData || [])
     .map(org => {
-      const dist = calculateDistanceKm(userLocation[0], userLocation[1], org.coordinates[0], org.coordinates[1]);
+      const dist = userLocation
+        ? calculateDistanceKm(userLocation[0], userLocation[1], org.coordinates[0], org.coordinates[1])
+        : null;
       return {
         ...org,
         distanceKm: dist,
@@ -382,15 +449,13 @@ export default function MapPage() {
   }, []);
 
   const handleFlyToUserLocation = useCallback((refreshGps = true) => {
-    // 1. Immediately fly to current userLocation so user gets instant visual response
-    handleFlyTo(userLocation, 14);
-    setTimeout(() => {
-      try {
-        userMarkerRef.current?.openPopup();
-      } catch (_) {}
-    }, 550);
+    if (userLocation) {
+      handleFlyTo(userLocation, 14);
+      setTimeout(() => {
+        try { userMarkerRef.current?.openPopup(); } catch (_) {}
+      }, 550);
+    }
 
-    // 2. Query browser GPS for refreshed real-time coordinates
     if (refreshGps && 'geolocation' in navigator) {
       setIsLocating(true);
       navigator.geolocation.getCurrentPosition(
@@ -402,29 +467,80 @@ export default function MapPage() {
             localStorage.setItem('gh-user-loc', JSON.stringify(newPos));
           } catch (_) {}
           handleFlyTo(newPos, 15);
+          loadLiveAreaData(newPos);
           setTimeout(() => {
-            try {
-              userMarkerRef.current?.openPopup();
-            } catch (_) {}
+            try { userMarkerRef.current?.openPopup(); } catch (_) {}
           }, 600);
           addToast('navigation', 'Location Updated', `Centered on your real-time position (${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)})`);
         },
         (error) => {
           setIsLocating(false);
-          let msg = 'Centered on your saved location.';
+          let msg = 'Using detected area location.';
           if (error.code === 1) {
-            msg = 'Location permission denied by browser. Centered on saved/campus location.';
+            msg = 'Location permission denied by browser.';
           } else if (error.code === 3) {
-            msg = 'GPS signal request timed out. Centered on saved location.';
+            msg = 'GPS signal request timed out.';
           }
           addToast('info', 'My Location', msg);
         },
         { timeout: 8000, enableHighAccuracy: true, maximumAge: 0 }
       );
-    } else {
+    } else if (userLocation) {
       addToast('navigation', 'My Location', 'Centered on your location');
     }
-  }, [userLocation, handleFlyTo, addToast]);
+  }, [userLocation, handleFlyTo, loadLiveAreaData, addToast]);
+
+  const handleSearchCity = useCallback(async (e) => {
+    if (e) e.preventDefault();
+    const q = searchQuery.trim();
+    if (!q) return;
+    setOsmLoading(true);
+    setOsmStatus(`Searching OpenStreetMap for "${q}"…`);
+    try {
+      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`);
+      const results = await res.json();
+      if (Array.isArray(results) && results.length > 0) {
+        const coords = [Number(results[0].lat), Number(results[0].lon)];
+        handleFlyTo(coords, 12);
+        await loadLiveAreaData(coords);
+        addToast('map-pin', 'Location Found', results[0].display_name.split(',').slice(0, 2).join(','));
+      } else {
+        setOsmStatus(`No map place found for "${q}". Showing matching organizations below.`);
+        setOsmLoading(false);
+      }
+    } catch (_) {
+      setOsmLoading(false);
+    }
+  }, [searchQuery, handleFlyTo, loadLiveAreaData, addToast]);
+
+  const handleSaveSpot = async (e) => {
+    e.preventDefault();
+    if (!spotForm.name.trim()) return;
+    const targetCoords = userLocation || mapCenter;
+    setSavingSpot(true);
+    try {
+      const res = await mapService.addMapLocation({
+        name: spotForm.name.trim(),
+        type: spotForm.type,
+        note: spotForm.note.trim() || 'Mixed recyclables & dry waste',
+        hours: spotForm.hours.trim() || '8:00 AM - 8:00 PM',
+        lat: targetCoords[0],
+        lon: targetCoords[1],
+      });
+      if (res?.location) {
+        setDefaultLocations(prev => [...prev, res.location]);
+        setOsmPins(prev => [...prev, res.location]);
+        handleFlyTo([res.location.lat, res.location.lon], 15);
+      }
+      setSpotForm({ name: '', type: 'community', note: '', hours: '8:00 AM - 8:00 PM' });
+      setShowAddSpot(false);
+      addToast('check', 'Spot Added', 'Saved recycling drop-off point to Neon!');
+    } catch (err) {
+      addToast('alert-triangle', 'Failed to Add Spot', err.message || 'Please try again.');
+    } finally {
+      setSavingSpot(false);
+    }
+  };
 
   const handleLocateMe = useCallback(() => {
     if (!('geolocation' in navigator)) {
@@ -486,7 +602,7 @@ export default function MapPage() {
   };
 
   const CITY_SHORTCUTS = [
-    { name: '📍 My Location', coords: userLocation, zoom: 14 },
+    ...(userLocation ? [{ name: '📍 My Location', coords: userLocation, zoom: 14 }] : []),
     { name: 'All India', coords: [22.9, 78.9629], zoom: 5 },
     { name: 'Delhi NCR', coords: [28.6139, 77.2090], zoom: 11 },
     { name: 'Bhopal', coords: [23.2599, 77.4126], zoom: 12 },
@@ -563,17 +679,28 @@ export default function MapPage() {
           </div>
 
           {/* Search */}
-          <input
-            type="search"
-            className="map-search-input"
-            placeholder="Search by name, city, or purpose..."
-            value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
-            aria-label="Search organizations and locations"
-          />
+          <form onSubmit={handleSearchCity} style={{ display: 'flex', gap: '0.35rem' }}>
+            <input
+              type="search"
+              className="map-search-input"
+              placeholder="Search city, org, or purpose..."
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              aria-label="Search organizations and locations"
+              style={{ flex: 1 }}
+            />
+            <button
+              type="submit"
+              className="btn btn-primary btn-sm"
+              style={{ whiteSpace: 'nowrap', padding: '0 0.75rem' }}
+              title="Find place on OpenStreetMap"
+            >
+              Go
+            </button>
+          </form>
 
-          {/* Locate me button */}
-          <div>
+          {/* Locate me & Add spot buttons */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
             <button
               className="map-locate-btn"
               onClick={handleLocateMe}
@@ -583,8 +710,16 @@ export default function MapPage() {
               <Icon name={osmLoading ? "loader" : "map-pin"} className={osmLoading ? "spin" : ""} />
               {osmLoading ? 'Locating...' : 'Find Recycling Near Me'}
             </button>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() => setShowAddSpot(true)}
+              style={{ width: '100%' }}
+            >
+              <Icon name="plus" /> Add Recycling Spot Here
+            </button>
             {osmStatus && (
-              <p style={{ fontSize: '0.74rem', color: 'var(--primary)', marginTop: '0.4rem', lineHeight: '1.3' }}>
+              <p style={{ fontSize: '0.74rem', color: 'var(--primary)', marginTop: '0.1rem', lineHeight: '1.3' }}>
                 <Icon name="info" size="0.9em" /> {osmStatus}
               </p>
             )}
@@ -780,8 +915,8 @@ export default function MapPage() {
                   </div>
                 ))}
                 <p className="map-env-disclaimer">
-                  <Icon name="alert-triangle" /> <em>Sample data based on CPCB / MoEFCC reports.
-                  {' '}<a href="https://airquality.cpcb.gov.in" target="_blank" rel="noreferrer" style={{ color: 'var(--primary)', fontWeight: 600 }}>Live CPCB Portal ↗</a></em>
+                  <Icon name="wind" /> <em>Live AQI powered by Open-Meteo Air Quality API (US AQI, PM2.5, PM10).
+                  {' '}<a href="https://airquality.cpcb.gov.in" target="_blank" rel="noreferrer" style={{ color: 'var(--primary)', fontWeight: 600 }}>CPCB Portal ↗</a></em>
                 </p>
               </div>
             </div>
@@ -965,9 +1100,7 @@ export default function MapPage() {
                         Your Current Location
                       </h4>
                       <p style={{ margin: '0 0 0.5rem', fontSize: '0.78rem', color: '#555', lineHeight: 1.4 }}>
-                        {userLocation[0] === 23.2599 && userLocation[1] === 77.4126
-                          ? 'Campus / Hostel Block A (Default)'
-                          : `Lat: ${userLocation[0].toFixed(4)}, Lon: ${userLocation[1].toFixed(4)}`}
+                        {`Lat: ${userLocation[0].toFixed(4)}, Lon: ${userLocation[1].toFixed(4)}`}
                       </p>
                       <button
                         className="btn btn-primary"
@@ -986,7 +1119,7 @@ export default function MapPage() {
 
             {/* Recycling Centers */}
             {showRecycling && osmPins.map(pin => {
-              const pinDist = calculateDistanceKm(userLocation[0], userLocation[1], pin.lat, pin.lon);
+              const pinDist = userLocation ? calculateDistanceKm(userLocation[0], userLocation[1], pin.lat, pin.lon) : null;
               const pinDistStr = formatDistance(pinDist);
               return (
                 <Marker key={pin.id} position={[pin.lat, pin.lon]} icon={recyclingIcon}>
@@ -1013,7 +1146,9 @@ export default function MapPage() {
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.5rem', paddingTop: '0.4rem', borderTop: '1px solid #eee' }}>
                         <span style={{ fontSize: '0.68rem', color: '#888' }}>{pin.source}</span>
                         <a
-                          href={`https://www.google.com/maps/dir/?api=1&origin=${userLocation[0]},${userLocation[1]}&destination=${pin.lat},${pin.lon}`}
+                          href={userLocation
+                            ? `https://www.google.com/maps/dir/?api=1&origin=${userLocation[0]},${userLocation[1]}&destination=${pin.lat},${pin.lon}`
+                            : `https://www.google.com/maps/search/?api=1&query=${pin.lat},${pin.lon}`}
                           target="_blank"
                           rel="noreferrer"
                           style={{ fontSize: '0.74rem', color: '#1565C0', fontWeight: 700, textDecoration: 'none' }}
@@ -1100,7 +1235,9 @@ export default function MapPage() {
                         <div style={{ fontSize: '0.72rem', color: '#666', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.3rem', paddingTop: '0.3rem', borderTop: '1px dashed #eee' }}>
                           <span>GPS: {org.coordinates[0].toFixed(4)}° N, {org.coordinates[1].toFixed(4)}° E</span>
                           <a
-                            href={`https://www.google.com/maps/dir/?api=1&origin=${userLocation[0]},${userLocation[1]}&destination=${org.coordinates[0]},${org.coordinates[1]}`}
+                            href={userLocation
+                              ? `https://www.google.com/maps/dir/?api=1&origin=${userLocation[0]},${userLocation[1]}&destination=${org.coordinates[0]},${org.coordinates[1]}`
+                              : `https://www.google.com/maps/search/?api=1&query=${org.coordinates[0]},${org.coordinates[1]}`}
                             target="_blank"
                             rel="noreferrer"
                             style={{ color: '#1565C0', fontWeight: 700, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}
@@ -1197,7 +1334,7 @@ export default function MapPage() {
             {/* Environmental AQI Circles */}
             {showEnv && envData.map(city => {
               const sev = ENV_SEVERITY[city.aqiSeverity] || ENV_SEVERITY.medium;
-              const cityDist = calculateDistanceKm(userLocation[0], userLocation[1], city.coordinates[0], city.coordinates[1]);
+              const cityDist = userLocation ? calculateDistanceKm(userLocation[0], userLocation[1], city.coordinates[0], city.coordinates[1]) : null;
               const cityDistStr = formatDistance(cityDist);
               return (
                 <Circle
@@ -1248,6 +1385,63 @@ export default function MapPage() {
           </MapContainer>
         </div>
       </div>
+
+      {showAddSpot && (
+        <div
+          className="modal-overlay"
+          onClick={e => e.target === e.currentTarget && setShowAddSpot(false)}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 2500, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}
+        >
+          <div style={{ background: '#fff', borderRadius: '16px', maxWidth: '440px', width: '100%', padding: '1.5rem', boxShadow: '0 10px 30px rgba(0,0,0,0.2)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+              <h3 style={{ margin: 0 }}><Icon name="map-pin" /> Add Recycling Spot</h3>
+              <button onClick={() => setShowAddSpot(false)} style={{ background: 'none', border: 'none', fontSize: '1.2rem', cursor: 'pointer' }}>✕</button>
+            </div>
+            <p style={{ fontSize: '0.84rem', color: '#666', marginBottom: '1rem' }}>
+              Save a verified recycling bin or drop-off point at your current coordinates ({(userLocation || mapCenter)[0].toFixed(4)}, {(userLocation || mapCenter)[1].toFixed(4)}).
+            </p>
+            <form onSubmit={handleSaveSpot} style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              <input
+                type="text"
+                className="form-input"
+                placeholder="Spot Name (e.g. Hostel Block B E-Waste Bin) *"
+                value={spotForm.name}
+                onChange={e => setSpotForm(f => ({ ...f, name: e.target.value }))}
+                required
+              />
+              <select
+                className="form-select"
+                value={spotForm.type}
+                onChange={e => setSpotForm(f => ({ ...f, type: e.target.value }))}
+              >
+                <option value="campus">Campus Bin</option>
+                <option value="community">Community Drop-off</option>
+                <option value="municipal">Municipal Center</option>
+              </select>
+              <input
+                type="text"
+                className="form-input"
+                placeholder="Accepted materials (e.g. Plastic, Paper, E-Waste)"
+                value={spotForm.note}
+                onChange={e => setSpotForm(f => ({ ...f, note: e.target.value }))}
+              />
+              <input
+                type="text"
+                className="form-input"
+                placeholder="Open hours (e.g. 8:00 AM - 8:00 PM)"
+                value={spotForm.hours}
+                onChange={e => setSpotForm(f => ({ ...f, hours: e.target.value }))}
+              />
+              <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
+                <button type="button" className="btn btn-ghost" onClick={() => setShowAddSpot(false)} disabled={savingSpot}>Cancel</button>
+                <button type="submit" className="btn btn-primary" disabled={savingSpot}>
+                  {savingSpot ? 'Saving…' : 'Save to Map'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

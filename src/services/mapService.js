@@ -1,6 +1,6 @@
 /**
  * Eco Map & Environmental Locations Service
- * Handles map bins, verified recycling depots, city AQI data, and NGOs.
+ * Handles map bins, verified recycling depots, live Open-Meteo city AQI data, and NGOs.
  */
 
 import { request } from './apiClient';
@@ -14,8 +14,18 @@ export const mapService = {
     return [];
   },
 
-  async getEnvironmentalData() {
-    const res = await request('/map/environmental');
+  async addMapLocation(data) {
+    return request('/map/locations', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  async getEnvironmentalData(coords = null) {
+    const qs = Array.isArray(coords) && coords.length === 2
+      ? `?lat=${encodeURIComponent(coords[0])}&lon=${encodeURIComponent(coords[1])}`
+      : '';
+    const res = await request(`/map/environmental${qs}`);
     if (Array.isArray(res)) return res;
     if (res?.data) return res.data;
     return [];
