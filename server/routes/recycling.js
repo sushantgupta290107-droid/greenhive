@@ -1,5 +1,3 @@
-const fs = require('fs');
-const path = require('path');
 const express = require('express');
 const { query, withTransaction } = require('../db/pool');
 const { requireAuth } = require('../middleware/auth');
@@ -129,11 +127,12 @@ router.get('/materials', asyncHandler(async (_req, res) => {
 }));
 
 router.get('/processes', asyncHandler(async (_req, res) => {
-  const matPath = path.join(__dirname, '..', '..', 'src', 'data', 'recyclingMaterials.json');
-  if (fs.existsSync(matPath)) {
-    return res.json(JSON.parse(fs.readFileSync(matPath, 'utf8')));
-  }
-  return res.json([]);
+  const { rows } = await query(
+    `SELECT id, label, emoji, color, qr_url AS "qrUrl", source_label AS "sourceLabel", steps
+     FROM recycling_processes
+     ORDER BY sort_order ASC`
+  );
+  return res.json(rows);
 }));
 
 router.get('/tips', asyncHandler(async (_req, res) => {

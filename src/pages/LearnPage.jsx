@@ -1,16 +1,12 @@
 import Icon from '../components/Icon';
-import React, { useState, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { learnService } from '../services';
-import quizQuestions from '../data/quizData.json';
-import wasteCategories from '../data/wasteCategories.json';
-import schemesData from '../data/schemes.json';
-import factsData from '../data/facts.json';
-import recyclingMaterials from '../data/recyclingMaterials.json';
 
-function QuizComponent({ onComplete }) {
+function QuizComponent({ onComplete, onCountLoaded }) {
   const { awardPoints, addToast, setUser } = useApp();
-  const [questions,   setQuestions]   = useState(quizQuestions);
+  const [questions,   setQuestions]   = useState([]);
+  const [loading,     setLoading]     = useState(true);
   const [current,     setCurrent]     = useState(0);
   const [selected,    setSelected]    = useState(null);
   const [score,       setScore]       = useState(0);
@@ -20,10 +16,37 @@ function QuizComponent({ onComplete }) {
   const [showReview,  setShowReview]  = useState(false);
 
   useEffect(() => {
-    learnService.getQuizzes().then(q => {
-      if (Array.isArray(q) && q.length > 0) setQuestions(q);
-    });
-  }, []);
+    let mounted = true;
+    learnService.getQuizzes()
+      .then(q => {
+        if (!mounted) return;
+        const list = Array.isArray(q) ? q : [];
+        setQuestions(list);
+        if (onCountLoaded) onCountLoaded(list.length);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
+    return () => { mounted = false; };
+  }, [onCountLoaded]);
+
+  if (loading) {
+    return (
+      <div className="quiz-card" style={{ textAlign: 'center', padding: '3rem 1.5rem' }}>
+        <Icon name="loader" className="spin" size={28} />
+        <p style={{ marginTop: '0.75rem', color: 'var(--text-muted)' }}>Loading quiz questions…</p>
+      </div>
+    );
+  }
+
+  if (questions.length === 0) {
+    return (
+      <div className="quiz-card" style={{ textAlign: 'center', padding: '3rem 1.5rem' }}>
+        <p style={{ color: 'var(--text-muted)' }}>No quiz questions available right now.</p>
+      </div>
+    );
+  }
 
   const q        = questions[current] || questions[0];
   const progress = ((current) / questions.length) * 100;
@@ -213,13 +236,9 @@ function shuffle(arr) {
   return a;
 }
 
-function getAllItems() {
-  return wasteCategories.flatMap(cat => cat.items.map(item => ({ ...item, category: cat.id })));
-}
-
-function WasteGame() {
+function WasteGame({ wasteCategories }) {
   const { awardPoints } = useApp();
-  const allItems = getAllItems();
+  const allItems = wasteCategories.flatMap(cat => (cat.items || []).map(item => ({ ...item, category: cat.id })));
 
   const [queue,    setQueue]    = useState(() => shuffle(allItems));
   const [qIdx,     setQIdx]     = useState(0);
@@ -229,6 +248,21 @@ function WasteGame() {
   const [total,    setTotal]    = useState(0);
   const [feedback, setFeedback] = useState(null);
   const [animKey,  setAnimKey]  = useState(0);
+
+  useEffect(() => {
+    if (allItems.length > 0 && queue.length === 0) {
+      setQueue(shuffle(allItems));
+    }
+  }, [allItems.length, queue.length]);
+
+  if (queue.length === 0) {
+    return (
+      <div className="waste-game" style={{ textAlign: 'center', padding: '3rem 1.5rem' }}>
+        <Icon name="loader" className="spin" size={28} />
+        <p style={{ marginTop: '0.75rem', color: 'var(--text-muted)' }}>Loading sorting game…</p>
+      </div>
+    );
+  }
 
   const current    = queue[qIdx % queue.length];
   const correctBin = GAME_BINS.find(b => b.accepts.includes(current.category));
@@ -366,12 +400,14 @@ function RecyclingProcessModal({ material, onClose }) {
 
 function SchemesBrowser() {
   const [filter, setFilter] = useState('All');
-  const [schemes, setSchemes] = useState(schemesData);
+  const [schemes, setSchemes] = useState([]);
 
   useEffect(() => {
-    learnService.getSchemes().then(data => {
-      if (Array.isArray(data) && data.length > 0) setSchemes(data);
-    });
+    learnService.getSchemes()
+      .then(data => {
+        if (Array.isArray(data)) setSchemes(data);
+      })
+      .catch(() => {});
   }, []);
 
   const categories     = ['All', ...new Set(schemes.map(s => s.category))];
@@ -403,28 +439,16 @@ function SchemesBrowser() {
   );
 }
 
-const INDIA_FACTS = [
-  { icon: 'factory', fact: "India generates over 3.5 million tonnes of plastic waste annually — the CPCB EPR portal mandates producers to collect it back. Only ~30% is formally recycled.", source: 'CPCB EPR Portal, 2023', material: 'plastic',  region: '🇮🇳 India' },
-  { icon: 'truck', fact: "India is the world's third-largest e-waste generator at 3.2 million MT/year. Karo Sambhav and Attero offer free authorised pickup across 500+ cities.",            source: 'Global E-Waste Monitor, 2024', material: 'ewaste',  region: '🇮🇳 India' },
-  { icon: 'tree', fact: "India lost 1.5 million hectares of tree cover between 2001–2023. The Green India Mission targets afforesting 5 million hectares by 2030.",                       source: 'Global Forest Watch / MoEFCC', material: 'paper',   region: '🇮🇳 India' },
-  { icon: 'trash-2', fact: "India generates 62 million tonnes of municipal solid waste per year. SWM Rules 2016 mandate wet-dry-hazardous segregation at source in every household.",     source: 'MoEFCC SWM Rules, 2022', material: 'organic', region: '🇮🇳 India' },
-  { icon: 'zap', fact: "Recycled aluminium uses 95% less energy than smelting bauxite. India's aluminium recycling rate has grown to ~40% — highest among base metals.",              source: 'CPCB / Aluminium Association of India', material: 'metal',   region: '🇮🇳 India' },
-  { icon: 'flask-conical', fact: "India produces 4 million tonnes of glass annually; recycled glass (cullet) melts at lower temperatures, saving 25% energy per tonne produced.",               source: 'Indian Glass Forum, 2023', material: 'glass',   region: '🇮🇳 India' },
-];
-
 function FactsSection({ onOpenProcess }) {
   const [search, setSearch] = useState('');
-  const [allFacts, setAllFacts] = useState(() => [
-    ...INDIA_FACTS,
-    ...factsData.map(f => ({ ...f, material: null, region: 'Global' })),
-  ]);
+  const [allFacts, setAllFacts] = useState([]);
 
   useEffect(() => {
-    learnService.getFacts().then(data => {
-      if (Array.isArray(data) && data.length > 0) {
-        setAllFacts(data);
-      }
-    });
+    learnService.getFacts()
+      .then(data => {
+        if (Array.isArray(data)) setAllFacts(data);
+      })
+      .catch(() => {});
   }, []);
 
   const filtered = search
@@ -491,9 +515,21 @@ function FactsSection({ onOpenProcess }) {
 export default function LearnPage() {
   const [activeTab,       setActiveTab]       = useState('quiz');
   const [processMaterial, setProcessMaterial] = useState(null);
+  const [quizCount,       setQuizCount]       = useState(0);
+  const [wasteCategories, setWasteCategories] = useState([]);
+  const [materials,       setMaterials]       = useState([]);
+
+  useEffect(() => {
+    learnService.getMaterialGuide()
+      .then(({ categories, materials: mats }) => {
+        setWasteCategories(categories || []);
+        setMaterials(mats || []);
+      })
+      .catch(() => {});
+  }, []);
 
   const openProcessModal = (materialId) => {
-    const mat = recyclingMaterials.find(m => m.id === materialId);
+    const mat = materials.find(m => m.id === materialId);
     if (mat) setProcessMaterial(mat);
   };
 
@@ -528,11 +564,11 @@ export default function LearnPage() {
           {activeTab === 'quiz' && (
             <div id="learn-panel-quiz" role="tabpanel" aria-labelledby="learn-tab-quiz">
               <div className="section-header" style={{ marginBottom: '2rem' }}>
-                <div className="badge">{quizQuestions.length} Questions</div>
+                {quizCount > 0 && <div className="badge">{quizCount} Questions</div>}
                 <h2><Icon name="brain" /> Eco <span className="text-gradient">Quiz</span></h2>
                 <p>Test your sustainability knowledge. Wrong answers reveal the correct one instantly!</p>
               </div>
-              <QuizComponent onComplete={() => {}} />
+              <QuizComponent onComplete={() => {}} onCountLoaded={setQuizCount} />
             </div>
           )}
 
@@ -543,7 +579,7 @@ export default function LearnPage() {
                 <h2><Icon name="gamepad2" /> Waste Sorting <span className="text-gradient">Game</span></h2>
                 <p>Click the correct bin for each item. Wrong picks reveal where it really belongs!</p>
               </div>
-              <WasteGame />
+              <WasteGame wasteCategories={wasteCategories} />
             </div>
           )}
 

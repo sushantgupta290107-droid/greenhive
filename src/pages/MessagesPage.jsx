@@ -495,24 +495,17 @@ function ChatView({ thread, onBack }) {
   );
 }
 
-const FALLBACK_CONTACTS = [
-  { id: 'usr_priya', name: 'Priya Sharma', role: 'Campus Eco Coordinator', avatar: 'PS' },
-  { id: 'usr_rohan', name: 'Rohan Verma', role: 'Hostel Block B Eco Rep', avatar: 'RV' },
-  { id: 'usr_sanya', name: 'Sanya Gupta', role: 'Textbook Exchange Lead', avatar: 'SG' },
-  { id: 'usr_support', name: 'Green Hive Team', role: 'Platform Support & Queries', avatar: 'GH' },
-];
-
 function NewChatModal({ onClose, onStartChat }) {
-  const [contacts, setContacts] = useState(FALLBACK_CONTACTS);
+  const [contacts, setContacts] = useState([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     api.messages.getContacts()
       .then(res => {
-        if (res?.contacts && res.contacts.length > 0) {
-          setContacts(res.contacts);
-        }
+        if (res?.contacts) setContacts(res.contacts);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setLoading(false));
   }, []);
 
   return (
@@ -541,7 +534,15 @@ function NewChatModal({ onClose, onStartChat }) {
           Connect directly with campus sustainability coordinators, item traders, and student leads:
         </p>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-          {contacts.map((c, i) => (
+          {loading ? (
+            <div style={{ textAlign: 'center', padding: '1.5rem', color: '#666' }}>
+              <Icon name="loader" className="spin" /> Loading community members…
+            </div>
+          ) : contacts.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '1.5rem', color: '#666' }}>
+              No other community members found yet.
+            </div>
+          ) : contacts.map((c, i) => (
             <div
               key={c.id || i}
               onClick={() => onStartChat(c)}

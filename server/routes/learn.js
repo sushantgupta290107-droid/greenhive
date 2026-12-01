@@ -63,4 +63,16 @@ router.get('/schemes', asyncHandler(async (_req, res) => {
   return res.json(rows);
 }));
 
+router.get('/materials', asyncHandler(async (_req, res) => {
+  const [{ rows: categories }, { rows: materials }] = await Promise.all([
+    query('SELECT id, label, emoji, color, items FROM waste_categories ORDER BY sort_order ASC'),
+    query(
+      `SELECT id, label, emoji, color, qr_url AS "qrUrl", source_label AS "sourceLabel", steps
+       FROM recycling_processes
+       ORDER BY sort_order ASC`
+    ),
+  ]);
+  return res.json({ categories, materials });
+}));
+
 module.exports = router;

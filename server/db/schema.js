@@ -212,6 +212,26 @@ CREATE TABLE IF NOT EXISTS organizations (
   website TEXT DEFAULT NULL,
   contact TEXT DEFAULT NULL
 );
+
+CREATE TABLE IF NOT EXISTS waste_categories (
+  id TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  emoji TEXT NOT NULL,
+  color TEXT NOT NULL,
+  items JSONB NOT NULL DEFAULT '[]'::jsonb,
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS recycling_processes (
+  id TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  emoji TEXT NOT NULL,
+  color TEXT NOT NULL,
+  qr_url TEXT NOT NULL,
+  source_label TEXT NOT NULL,
+  steps JSONB NOT NULL DEFAULT '[]'::jsonb,
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
 `;
 
 async function initSchema() {

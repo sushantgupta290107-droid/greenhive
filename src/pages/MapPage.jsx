@@ -3,7 +3,6 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
-import { MOCK_NATIONWIDE_ORGS } from '../data/mapPlaceholders';
 import { useApp } from '../context/AppContext';
 
 delete L.Icon.Default.prototype._getIconUrl;
@@ -13,7 +12,6 @@ L.Icon.Default.mergeOptions({
   shadowUrl:     'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
 });
 
-import { MOCK_ENV_CITIES, MOCK_RECYCLING_CENTERS } from '../mocks/mockData';
 import { mapService } from '../services';
 
 const ORG_CATEGORIES = {
@@ -249,21 +247,11 @@ const MAP_STYLES = {
   }
 };
 
-function loadMapData(key, fallback) {
-  try {
-    const saved = localStorage.getItem(key);
-    if (saved) return JSON.parse(saved);
-  } catch (_) {}
-  const data = fallback;
-  try { localStorage.setItem(key, JSON.stringify(data)); } catch (_) {}
-  return data;
-}
-
-
 export default function MapPage() {
   const { addToast, openThread, navigate } = useApp();
-  const [organizationsData, setOrganizationsData] = useState(MOCK_NATIONWIDE_ORGS);
-  const [envData, setEnvData]                     = useState(MOCK_ENV_CITIES);
+  const [organizationsData, setOrganizationsData] = useState([]);
+  const [envData, setEnvData]                     = useState([]);
+  const [defaultLocations, setDefaultLocations]   = useState([]);
 
   const [mapStyle, setMapStyle]               = useState('streets'); // 'streets' | 'satellite'
   const [searchQuery, setSearchQuery]         = useState('');
@@ -289,7 +277,7 @@ export default function MapPage() {
 
   const [mapZoom, setMapZoom]                 = useState(13);
   const [filterOpen, setFilterOpen]           = useState(false);
-  const [osmPins, setOsmPins]                 = useState(MOCK_RECYCLING_CENTERS);
+  const [osmPins, setOsmPins]                 = useState([]);
   const [osmLoading, setOsmLoading]           = useState(false);
   const [osmStatus, setOsmStatus]             = useState('Showing current location');
   const [showLegend, setShowLegend]           = useState(false);
@@ -298,18 +286,27 @@ export default function MapPage() {
   const mapRef = useRef(null);
   const userMarkerRef = useRef(null);
 
-  // Fetch organizations, AQI data, and recycling hubs from backend
+  // Fetch organizations, AQI data, and recycling hubs from Neon backend
   useEffect(() => {
     let mounted = true;
-    mapService.getOrganizations().then(data => {
-      if (mounted && Array.isArray(data) && data.length > 0) setOrganizationsData(data);
-    });
-    mapService.getEnvironmentalData().then(data => {
-      if (mounted && Array.isArray(data) && data.length > 0) setEnvData(data);
-    });
-    mapService.getMapLocations().then(data => {
-      if (mounted && Array.isArray(data) && data.length > 0) setOsmPins(data);
-    });
+    mapService.getOrganizations()
+      .then(data => {
+        if (mounted && Array.isArray(data)) setOrganizationsData(data);
+      })
+      .catch(() => {});
+    mapService.getEnvironmentalData()
+      .then(data => {
+        if (mounted && Array.isArray(data)) setEnvData(data);
+      })
+      .catch(() => {});
+    mapService.getMapLocations()
+      .then(data => {
+        if (mounted && Array.isArray(data)) {
+          setDefaultLocations(data);
+          setOsmPins(data);
+        }
+      })
+      .catch(() => {});
     return () => { mounted = false; };
   }, []);
 
@@ -455,11 +452,11 @@ export default function MapPage() {
             addToast('map-pin', 'Location Updated', `${pins.length} recycling points detected nearby.`);
           } else {
             setOsmStatus('No live OSM nodes nearby. Displaying verified regional eco hubs.');
-            setOsmPins(MOCK_RECYCLING_CENTERS);
+            setOsmPins(defaultLocations);
           }
         } catch (err) {
           setOsmStatus('Loaded verified community recycling hubs.');
-          setOsmPins(MOCK_RECYCLING_CENTERS);
+          setOsmPins(defaultLocations);
         }
         setOsmLoading(false);
       },
@@ -470,7 +467,7 @@ export default function MapPage() {
       },
       { timeout: 8000, enableHighAccuracy: true, maximumAge: 0 }
     );
-  }, [addToast, userLocation, handleFlyTo]);
+  }, [addToast, userLocation, handleFlyTo, defaultLocations]);
 
   const focusPin = (coords) => {
     handleFlyTo(coords, 14);

@@ -62,6 +62,14 @@ const contactLimiter = rateLimit({
   message: { error: 'Too many contact submissions. Please try again later.' },
 });
 
+app.get(['/', '/api/ping', '/ping'], (_req, res) => {
+  return res.status(200).json({
+    ok: true,
+    service: 'green-hive-api',
+    time: new Date().toISOString(),
+  });
+});
+
 app.get(['/api/health', '/health'], asyncHandler(async (_req, res) => {
   await query('SELECT 1');
   return res.json({
