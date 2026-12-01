@@ -51,7 +51,7 @@ export default function ProfilePage() {
         setUser(prev => ({ ...prev, ...payload }));
       }
       setEditing(false);
-      addToast('check', 'Profile Updated', 'Your changes have been saved to Neon.');
+      addToast('check', 'Profile Updated', 'Your changes have been saved.');
     } catch (err) {
       console.warn('Backend update failed:', err);
       addToast('alert-triangle', 'Update Failed', err.message || 'Could not update profile.');

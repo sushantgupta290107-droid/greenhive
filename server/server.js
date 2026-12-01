@@ -70,7 +70,7 @@ app.get(['/api/health', '/health'], asyncHandler(async (_req, res) => {
   await query('SELECT 1');
   return res.json({
     status: 'healthy',
-    database: 'neon-postgresql',
+    database: 'connected',
     version: '2.0.0',
     time: new Date().toISOString(),
   });

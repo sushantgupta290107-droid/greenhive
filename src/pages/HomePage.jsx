@@ -11,10 +11,10 @@ const YOUTH_INSIGHTS = [
 ];
 
 const SECTORS = [
-  { img: 'https://images.unsplash.com/photo-1605600659908-0ef719419d41?auto=format&fit=crop&w=600&q=80', title: 'recycle', desc: 'Earn points by throwing waste in the correct bin.', route: 'recycling' },
-  { img: 'https://images.unsplash.com/photo-1524661135-423995f22d0b?auto=format&fit=crop&w=600&q=80', title: 'eco map', desc: 'Find recycling bins, NGOs, and live city air quality (AQI) near you.', route: 'map' },
-  { img: 'https://images.unsplash.com/photo-1523381210434-271e8be1f52b?auto=format&fit=crop&w=600&q=80', title: 'share & chat', desc: 'Trade items with fellow students and message to arrange pickups.', route: 'share' },
-  { img: 'https://images.unsplash.com/photo-1532012197267-da84d127e765?auto=format&fit=crop&w=600&q=80', title: 'learn & earn', desc: 'Play daily quizzes, learn about the environment, and earn extra points.', route: 'learn' },
+  { img: '/images/recycling/ewaste.jpg', title: 'recycle', desc: 'Earn points by throwing waste in the correct bin.', route: 'recycling' },
+  { img: '/images/recycling/glass.jpg', title: 'eco map', desc: 'Find recycling bins, NGOs, and live city air quality (AQI) near you.', route: 'map' },
+  { img: '/images/recycling/paper.jpg', title: 'share & chat', desc: 'Trade items with fellow students and message to arrange pickups.', route: 'share' },
+  { img: '/images/recycling/organic.jpg', title: 'learn & earn', desc: 'Play daily quizzes, learn about the environment, and earn extra points.', route: 'learn' },
 ];
 
 export default function HomePage() {
@@ -69,9 +69,9 @@ export default function HomePage() {
     <main className="karo-page">
       <section className="karo-hero">
         <div className="karo-hero-slider">
-          <div className={`karo-hero-slide ${slide === 0 ? 'active' : ''}`} style={{ backgroundImage: 'url(https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?auto=format&fit=crop&q=80&w=2000)' }} />
-          <div className={`karo-hero-slide ${slide === 1 ? 'active' : ''}`} style={{ backgroundImage: 'url(https://images.unsplash.com/photo-1488459716781-31db52582fe9?auto=format&fit=crop&q=80&w=2000)' }} />
-          <div className={`karo-hero-slide ${slide === 2 ? 'active' : ''}`} style={{ backgroundImage: 'url(https://images.unsplash.com/photo-1605600659908-0ef719419d41?auto=format&fit=crop&q=80&w=2000)' }} />
+          <div className={`karo-hero-slide ${slide === 0 ? 'active' : ''}`} style={{ backgroundImage: 'url(/images/recycling/organic.jpg)' }} />
+          <div className={`karo-hero-slide ${slide === 1 ? 'active' : ''}`} style={{ backgroundImage: 'url(/images/recycling/plastic.jpg)' }} />
+          <div className={`karo-hero-slide ${slide === 2 ? 'active' : ''}`} style={{ backgroundImage: 'url(/images/recycling/ewaste.jpg)' }} />
           <div className="karo-hero-overlay" />
         </div>
 
@@ -99,7 +99,7 @@ export default function HomePage() {
             We were tired of seeing perfectly good electronics and books thrown away. Green Hive is our way to ensure items are reused by others, and waste ends up in the right bins.
           </p>
         </div>
-        <div className="karo-mission-img" style={{ backgroundImage: 'url(https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?w=1200)' }} />
+        <div className="karo-mission-img" style={{ backgroundImage: 'url(/images/recycling/metal.jpg)' }} />
       </section>
 
       <section className="karo-section karo-sectors">

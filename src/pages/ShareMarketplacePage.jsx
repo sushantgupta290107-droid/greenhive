@@ -213,7 +213,7 @@ function AddPostForm({ onSubmit, onCancel, userName }) {
           </div>
 
           <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-            <label className="form-label" htmlFor="share-photo-input">Item Photo (stored in Neon DB)</label>
+            <label className="form-label" htmlFor="share-photo-input">Item Photo</label>
             <input
               ref={fileRef}
               id="share-photo-input"

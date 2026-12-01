@@ -194,46 +194,13 @@ function MapControllerBridge({ mapRef }) {
 
 const aqiRadius = (aqi) => Math.max(12000, Math.min(30000, aqi * 100));
 
-async function fetchOverpassRecycling(lat, lon, radiusKm) {
-  const r = radiusKm * 1000;
-  const query = `
-    [out:json][timeout:12];
-    (
-      node["amenity"="recycling"](around:${r},${lat},${lon});
-      node["amenity"="waste_disposal"](around:${r},${lat},${lon});
-    );
-    out body 25;
-  `;
-  const url = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`;
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 8000);
-  try {
-    const res = await fetch(url, { signal: controller.signal });
-    clearTimeout(timeoutId);
-    if (!res.ok) throw new Error('Overpass status error');
-    const data = await res.json();
-    return (data.elements || []).map(el => ({
-      id: `osm_${el.id}`,
-      lat: el.lat,
-      lon: el.lon,
-      name: el.tags?.name || 'Recycling Collection Center',
-      note: el.tags?.['recycling:plastic'] === 'yes' ? 'Plastic & Packaging Sorting' : el.tags?.['recycling:paper'] === 'yes' ? 'Paper & Cardboard Hub' : 'Mixed Recyclables & Dry Waste',
-      hours: el.tags?.opening_hours || 'Open during daylight hours',
-      source: 'OpenStreetMap Live Data',
-    }));
-  } catch (err) {
-    clearTimeout(timeoutId);
-    throw err;
-  }
-}
-
 const MAP_STYLES = {
   streets: {
     id: 'streets',
     label: 'Streets',
     emoji: '🗺️',
     url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    attribution: '',
     maxZoom: 19
   },
   satellite: {
@@ -241,7 +208,7 @@ const MAP_STYLES = {
     label: 'Satellite',
     emoji: '🛰️',
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community',
+    attribution: '',
     overlayUrl: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
     maxZoom: 18
   }
@@ -294,22 +261,22 @@ export default function MapPage() {
     setOsmLoading(true);
     setOsmStatus('Fetching live recycling spots & AQI near you…');
     try {
-      const [liveEnv, osmResults] = await Promise.all([
+      const [liveEnv, nearbyResults] = await Promise.all([
         mapService.getEnvironmentalData(coords).catch(() => null),
-        fetchOverpassRecycling(coords[0], coords[1], 15).catch(() => []),
+        mapService.getNearbyRecycling(coords[0], coords[1], 15).catch(() => []),
       ]);
       if (Array.isArray(liveEnv) && liveEnv.length > 0) {
         setEnvData(liveEnv);
       }
       const existing = basePins || defaultLocations;
       const merged = [...existing];
-      for (const pin of osmResults) {
+      for (const pin of nearbyResults) {
         if (!merged.some(m => m.id === pin.id)) merged.push(pin);
       }
       setOsmPins(merged);
       setOsmStatus(
-        osmResults.length > 0
-          ? `Found ${osmResults.length} live OpenStreetMap recycling points near you`
+        nearbyResults.length > 0
+          ? `Found ${nearbyResults.length} nearby recycling points`
           : `Showing ${merged.length} community recycling hubs`
       );
     } finally {
@@ -317,7 +284,7 @@ export default function MapPage() {
     }
   }, [defaultLocations]);
 
-  // Fetch organizations, AQI data, and recycling hubs from Neon backend
+  // Fetch organizations, AQI data, and recycling hubs from backend
   useEffect(() => {
     let mounted = true;
     mapService.getOrganizations()
@@ -366,13 +333,9 @@ export default function MapPage() {
 
     const fallbackIpLocation = async () => {
       try {
-        const res = await fetch('https://get.geojs.io/v1/ip/geo.json');
-        if (!res.ok) return;
-        const geo = await res.json();
-        const lat = Number(geo.latitude);
-        const lon = Number(geo.longitude);
-        if (Number.isFinite(lat) && Number.isFinite(lon)) {
-          applyDetectedPos([lat, lon], `Centered near ${geo.city || 'your area'} (IP location)`);
+        const geo = await mapService.geolocateByIp();
+        if (geo && Number.isFinite(geo.lat) && Number.isFinite(geo.lon)) {
+          applyDetectedPos([geo.lat, geo.lon], `Centered near ${geo.city || 'your area'}`);
         }
       } catch (_) {}
     };
@@ -495,15 +458,14 @@ export default function MapPage() {
     const q = searchQuery.trim();
     if (!q) return;
     setOsmLoading(true);
-    setOsmStatus(`Searching OpenStreetMap for "${q}"…`);
+    setOsmStatus(`Searching for "${q}"…`);
     try {
-      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`);
-      const results = await res.json();
-      if (Array.isArray(results) && results.length > 0) {
-        const coords = [Number(results[0].lat), Number(results[0].lon)];
+      const result = await mapService.geocodePlace(q);
+      if (result && Number.isFinite(result.lat) && Number.isFinite(result.lon)) {
+        const coords = [result.lat, result.lon];
         handleFlyTo(coords, 12);
         await loadLiveAreaData(coords);
-        addToast('map-pin', 'Location Found', results[0].display_name.split(',').slice(0, 2).join(','));
+        addToast('map-pin', 'Location Found', result.label || q);
       } else {
         setOsmStatus(`No map place found for "${q}". Showing matching organizations below.`);
         setOsmLoading(false);
@@ -534,7 +496,7 @@ export default function MapPage() {
       }
       setSpotForm({ name: '', type: 'community', note: '', hours: '8:00 AM - 8:00 PM' });
       setShowAddSpot(false);
-      addToast('check', 'Spot Added', 'Saved recycling drop-off point to Neon!');
+      addToast('check', 'Spot Added', 'Saved recycling drop-off point.');
     } catch (err) {
       addToast('alert-triangle', 'Failed to Add Spot', err.message || 'Please try again.');
     } finally {
@@ -561,13 +523,13 @@ export default function MapPage() {
         }, 600);
         setOsmStatus('Searching for nearby recycling centers...');
         try {
-          const pins = await fetchOverpassRecycling(coords.latitude, coords.longitude, 12);
+          const pins = await mapService.getNearbyRecycling(coords.latitude, coords.longitude, 12);
           if (pins.length > 0) {
             setOsmPins(pins);
             setOsmStatus(`Found ${pins.length} live recycling points near you!`);
             addToast('map-pin', 'Location Updated', `${pins.length} recycling points detected nearby.`);
           } else {
-            setOsmStatus('No live OSM nodes nearby. Displaying verified regional eco hubs.');
+            setOsmStatus('No nearby hubs found. Displaying verified regional eco hubs.');
             setOsmPins(defaultLocations);
           }
         } catch (err) {
@@ -693,7 +655,7 @@ export default function MapPage() {
               type="submit"
               className="btn btn-primary btn-sm"
               style={{ whiteSpace: 'nowrap', padding: '0 0.75rem' }}
-              title="Find place on OpenStreetMap"
+              title="Find place on map"
             >
               Go
             </button>
@@ -915,8 +877,7 @@ export default function MapPage() {
                   </div>
                 ))}
                 <p className="map-env-disclaimer">
-                  <Icon name="wind" /> <em>Live AQI powered by Open-Meteo Air Quality API (US AQI, PM2.5, PM10).
-                  {' '}<a href="https://airquality.cpcb.gov.in" target="_blank" rel="noreferrer" style={{ color: 'var(--primary)', fontWeight: 600 }}>CPCB Portal ↗</a></em>
+                  <Icon name="wind" /> <em>Live Air Quality Index (US AQI, PM2.5, PM10).</em>
                 </p>
               </div>
             </div>
@@ -1061,6 +1022,7 @@ export default function MapPage() {
             zoom={mapZoom}
             style={{ height: '100%', width: '100%', minHeight: '600px' }}
             zoomControl={true}
+            attributionControl={false}
           >
             <MapControllerBridge mapRef={mapRef} />
             <TileLayer
@@ -1072,7 +1034,7 @@ export default function MapPage() {
             {mapStyle === 'satellite' && (
               <TileLayer
                 key="satellite-hybrid-overlay"
-                attribution="&copy; Esri &mdash; Boundaries &amp; Places"
+                attribution=""
                 url={MAP_STYLES.satellite.overlayUrl}
                 maxZoom={18}
               />
@@ -1371,11 +1333,7 @@ export default function MapPage() {
                         </div>
                       </div>
                       <p className="map-env-disclaimer" style={{ marginTop: '0.75rem' }}>
-                        <Icon name="alert-triangle" /> <em>{city.note}</em>
-                        <br />
-                        <a href="https://airquality.cpcb.gov.in" target="_blank" rel="noreferrer" style={{ color: 'var(--primary)', fontSize: '0.78rem', fontWeight: 600 }}>
-                          View live CPCB Portal ↗
-                        </a>
+                        <Icon name="wind" /> <em>{city.note}</em>
                       </p>
                     </div>
                   </Popup>
