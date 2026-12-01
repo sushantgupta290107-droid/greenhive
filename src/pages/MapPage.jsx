@@ -13,6 +13,7 @@ L.Icon.Default.mergeOptions({
   shadowUrl:     'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
 });
 
+import { MOCK_ENV_CITIES, MOCK_RECYCLING_CENTERS } from '../mocks/mockData';
 import { mapService } from '../services';
 
 const ORG_CATEGORIES = {
@@ -27,12 +28,6 @@ const ENV_SEVERITY = {
   medium: { color: '#FBC02D', label: 'Moderate (101–200 AQI)',   opacity: 0.40 },
   high:   { color: '#E8652A', label: 'Poor / Unhealthy (200+)',  opacity: 0.48 },
 };
-
-// Fallback collections loaded through mapService
-let MOCK_ENV = [];
-let MOCK_RECYCLING_CENTERS = [];
-mapService.getEnvironmentalData().then(d => { MOCK_ENV = d; });
-mapService.getMapLocations().then(d => { MOCK_RECYCLING_CENTERS = d; });
 
 // Haversine distance calculation in kilometers
 function calculateDistanceKm(lat1, lon1, lat2, lon2) {
@@ -267,8 +262,8 @@ function loadMapData(key, fallback) {
 
 export default function MapPage() {
   const { addToast, openThread, navigate } = useApp();
-  const [organizationsData] = useState(() => loadMapData('gh-map-orgs-v3', MOCK_NATIONWIDE_ORGS));
-  const [envData]           = useState(() => loadMapData('gh-map-env', MOCK_ENV));
+  const [organizationsData, setOrganizationsData] = useState(MOCK_NATIONWIDE_ORGS);
+  const [envData, setEnvData]                     = useState(MOCK_ENV_CITIES);
 
   const [mapStyle, setMapStyle]               = useState('streets'); // 'streets' | 'satellite'
   const [searchQuery, setSearchQuery]         = useState('');
@@ -302,6 +297,21 @@ export default function MapPage() {
 
   const mapRef = useRef(null);
   const userMarkerRef = useRef(null);
+
+  // Fetch organizations, AQI data, and recycling hubs from backend
+  useEffect(() => {
+    let mounted = true;
+    mapService.getOrganizations().then(data => {
+      if (mounted && Array.isArray(data) && data.length > 0) setOrganizationsData(data);
+    });
+    mapService.getEnvironmentalData().then(data => {
+      if (mounted && Array.isArray(data) && data.length > 0) setEnvData(data);
+    });
+    mapService.getMapLocations().then(data => {
+      if (mounted && Array.isArray(data) && data.length > 0) setOsmPins(data);
+    });
+    return () => { mounted = false; };
+  }, []);
 
   // Auto-detect browser location on mount
   useEffect(() => {

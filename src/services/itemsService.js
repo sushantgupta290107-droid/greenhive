@@ -86,6 +86,26 @@ export const itemsService = {
   },
 
   /**
+   * Update or claim an item listing
+   * @param {string} id
+   * @param {object} data
+   * @returns {Promise<{ message: string, item: object }>}
+   */
+  async updateItem(id, data) {
+    try {
+      return await request(`/items/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      });
+    } catch (err) {
+      if (err.isOffline) {
+        return { message: 'Item updated locally.', item: { id, ...data } };
+      }
+      throw err;
+    }
+  },
+
+  /**
    * Delete an item listing
    * @param {string} id
    * @returns {Promise<{ message: string }>}

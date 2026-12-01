@@ -9,7 +9,7 @@ import factsData from '../data/facts.json';
 import recyclingMaterials from '../data/recyclingMaterials.json';
 
 function QuizComponent({ onComplete }) {
-  const { awardPoints, addToast, unlockBadge } = useApp();
+  const { awardPoints, addToast, setUser } = useApp();
   const [questions,   setQuestions]   = useState(quizQuestions);
   const [current,     setCurrent]     = useState(0);
   const [selected,    setSelected]    = useState(null);
@@ -44,13 +44,19 @@ function QuizComponent({ onComplete }) {
 
   const handleNext = () => {
     if (current + 1 >= questions.length) {
-      const finalScore = score + (selected === q.correct ? (q.points || 10) : 0);
+      const finalScore = score;
       const pct = Math.round((finalScore / totalPts) * 100);
-      if (pct >= 90 && typeof unlockBadge === 'function') {
-        unlockBadge('quiz-master');
-      }
       setDone(true);
-      learnService.submitQuiz({ score: finalScore, totalPts, percentage: pct });
+      learnService.submitQuiz({ score: finalScore, totalPts, percentage: pct })
+        .then((res) => {
+          if (res?.user) {
+            setUser(res.user);
+          }
+          if (pct >= 90) {
+            addToast('award', 'Achievement Unlocked!', 'You earned the "quiz master" badge!');
+          }
+        })
+        .catch(() => {});
       if (onComplete) onComplete(pct);
     } else {
       setCurrent(c => c + 1);
@@ -360,8 +366,16 @@ function RecyclingProcessModal({ material, onClose }) {
 
 function SchemesBrowser() {
   const [filter, setFilter] = useState('All');
-  const categories     = ['All', ...new Set(schemesData.map(s => s.category))];
-  const visibleSchemes = filter === 'All' ? schemesData : schemesData.filter(s => s.category === filter);
+  const [schemes, setSchemes] = useState(schemesData);
+
+  useEffect(() => {
+    learnService.getSchemes().then(data => {
+      if (Array.isArray(data) && data.length > 0) setSchemes(data);
+    });
+  }, []);
+
+  const categories     = ['All', ...new Set(schemes.map(s => s.category))];
+  const visibleSchemes = filter === 'All' ? schemes : schemes.filter(s => s.category === filter);
 
   return (
     <div className="schemes-browser">
@@ -399,12 +413,19 @@ const INDIA_FACTS = [
 ];
 
 function FactsSection({ onOpenProcess }) {
-  const [search,  setSearch]  = useState('');
-
-  const allFacts = [
+  const [search, setSearch] = useState('');
+  const [allFacts, setAllFacts] = useState(() => [
     ...INDIA_FACTS,
     ...factsData.map(f => ({ ...f, material: null, region: 'Global' })),
-  ];
+  ]);
+
+  useEffect(() => {
+    learnService.getFacts().then(data => {
+      if (Array.isArray(data) && data.length > 0) {
+        setAllFacts(data);
+      }
+    });
+  }, []);
 
   const filtered = search
     ? allFacts.filter(f => f.fact.toLowerCase().includes(search.toLowerCase()) || f.source.toLowerCase().includes(search.toLowerCase()))

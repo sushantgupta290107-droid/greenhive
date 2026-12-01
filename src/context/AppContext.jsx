@@ -1,12 +1,12 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import api from '../services/api';
+import { connectSocket, disconnectSocket, getSocket } from '../services/socketClient';
 
 const AppContext = createContext(null);
 
 const today = () => new Date().toISOString().slice(0, 10);
 
 export function AppProvider({ children }) {
-  // Initialize user from cached session, or empty defaults
   const [user, setUser] = useState(() => {
     try {
       const saved = localStorage.getItem('gh-user');
@@ -38,9 +38,20 @@ export function AppProvider({ children }) {
   const [lastLoggedAction, setLastLoggedAction] = useState(null);
   const [threads, setThreads] = useState([]);
   const [activeThreadId, setActiveThreadId] = useState(null);
+  const [onlineUserIds, setOnlineUserIds] = useState([]);
+  const [typingByThread, setTypingByThread] = useState({});
+
+  const activeThreadIdRef = useRef(activeThreadId);
+  const pageRef = useRef(page);
+  useEffect(() => {
+    activeThreadIdRef.current = activeThreadId;
+  }, [activeThreadId]);
+  useEffect(() => {
+    pageRef.current = page;
+  }, [page]);
 
   const addToast = useCallback((icon, title, message) => {
-    const id = Date.now();
+    const id = Date.now() + Math.random();
     setToasts(prev => [...prev, { id, icon, title, message }]);
     setTimeout(() => {
       setToasts(prev => prev.filter(t => t.id !== id));
@@ -51,24 +62,32 @@ export function AppProvider({ children }) {
     setToasts(prev => prev.filter(t => t.id !== id));
   }, []);
 
+  const markRead = useCallback(async (threadId) => {
+    setThreads(prev =>
+      prev.map(t => (t.id === threadId ? { ...t, unreadCount: 0 } : t))
+    );
+
+    try {
+      await api.messages.markRead(threadId);
+    } catch (_) {}
+  }, []);
+
   // ── Fetch Real Data from Backend on Load ────────────────────────────────────
   const refreshUserData = useCallback(async () => {
     const token = localStorage.getItem('gh-token');
     if (!token) return;
 
     try {
-      // 1. Fetch live user profile
       const userRes = await api.user.getProfile();
       if (userRes && userRes.user) {
         setUser(userRes.user);
         localStorage.setItem('gh-user', JSON.stringify(userRes.user));
       }
     } catch (err) {
-      console.warn('Backend user profile fetch failed (offline or server starting):', err.message);
+      console.warn('Backend user profile fetch failed:', err.message);
     }
 
     try {
-      // 2. Fetch live chat threads
       const threadsRes = await api.messages.getThreads();
       if (Array.isArray(threadsRes)) {
         setThreads(threadsRes);
@@ -80,7 +99,6 @@ export function AppProvider({ children }) {
     }
 
     try {
-      // 3. Fetch live leaderboard
       const lbRes = await api.leaderboard.getLeaderboard();
       if (Array.isArray(lbRes)) {
         setLeaderboard(lbRes);
@@ -92,7 +110,6 @@ export function AppProvider({ children }) {
     }
 
     try {
-      // 4. Fetch community recycling stats
       const statsRes = await api.recycling.getStats();
       if (statsRes && typeof statsRes.mealsAvailable === 'number') {
         setMealsAvailable(statsRes.mealsAvailable);
@@ -106,6 +123,93 @@ export function AppProvider({ children }) {
     refreshUserData();
   }, [refreshUserData]);
 
+  // ── Real-Time Socket.io Connection ──────────────────────────────────────────
+  useEffect(() => {
+    const token = localStorage.getItem('gh-token');
+    if (!token) return undefined;
+
+    const socket = connectSocket(token);
+    if (!socket) return undefined;
+
+    const handleOnline = (ids) => {
+      if (Array.isArray(ids)) setOnlineUserIds(ids);
+    };
+
+    const handleThreadUpdated = ({ thread }) => {
+      if (!thread || !thread.id) return;
+      socket.emit('thread:join', thread.id);
+      setThreads(prev => {
+        const exists = prev.some(t => t.id === thread.id);
+        const next = exists
+          ? prev.map(t => (t.id === thread.id ? thread : t))
+          : [thread, ...prev];
+        return [...next].sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0));
+      });
+    };
+
+    const handleMessageNew = ({ threadId, message, thread }) => {
+      if (!threadId || !message) return;
+      const isViewingThread = pageRef.current === 'messages' && activeThreadIdRef.current === threadId;
+
+      setThreads(prev => {
+        const exists = prev.some(t => t.id === threadId);
+        if (thread && thread.id) {
+          const updatedThread = isViewingThread ? { ...thread, unreadCount: 0 } : thread;
+          const next = exists
+            ? prev.map(t => (t.id === threadId ? updatedThread : t))
+            : [updatedThread, ...prev];
+          return [...next].sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0));
+        }
+
+        return prev.map(t => {
+          if (t.id !== threadId) return t;
+          const already = (t.messages || []).some(m => m.id === message.id);
+          if (already) return t;
+          return {
+            ...t,
+            unreadCount: isViewingThread ? 0 : (t.unreadCount || 0) + 1,
+            messages: [...(t.messages || []), message],
+          };
+        });
+      });
+
+      if (isViewingThread) {
+        markRead(threadId);
+      } else {
+        addToast('message', message.senderName || 'New message', message.text || 'Sent a photo');
+      }
+    };
+
+    const handleTypingStart = ({ threadId, userId, userName }) => {
+      if (!threadId || !userId) return;
+      setTypingByThread(prev => ({ ...prev, [threadId]: { userId, userName } }));
+    };
+
+    const handleTypingStop = ({ threadId }) => {
+      if (!threadId) return;
+      setTypingByThread(prev => {
+        if (!prev[threadId]) return prev;
+        const copy = { ...prev };
+        delete copy[threadId];
+        return copy;
+      });
+    };
+
+    socket.on('users:online', handleOnline);
+    socket.on('thread:updated', handleThreadUpdated);
+    socket.on('message:new', handleMessageNew);
+    socket.on('typing:start', handleTypingStart);
+    socket.on('typing:stop', handleTypingStop);
+
+    return () => {
+      socket.off('users:online', handleOnline);
+      socket.off('thread:updated', handleThreadUpdated);
+      socket.off('message:new', handleMessageNew);
+      socket.off('typing:start', handleTypingStart);
+      socket.off('typing:stop', handleTypingStop);
+    };
+  }, [addToast, markRead]);
+
   // Keep localStorage gh-user synced
   useEffect(() => {
     if (user && user.id) {
@@ -118,17 +222,22 @@ export function AppProvider({ children }) {
   // ── Open or Create a Conversation Thread ────────────────────────────────────
   const openThread = useCallback(async (item) => {
     try {
-      // Call backend POST /api/messages/threads
       const res = await api.messages.createThread({
         itemId: item.id || null,
         itemTitle: item.title || 'Community Item',
+        recipientId: item.userId || item.recipientId || null,
         recipientName: item.postedBy || 'Community Member',
         recipientAvatar: item.avatar || (item.postedBy ? item.postedBy.slice(0, 2).toUpperCase() : 'CM'),
-        initialMessage: `Hi ${item.postedBy ? item.postedBy.split(' ')[0] : 'there'}! I saw your post for "${item.title || 'this item'}". Is it still available?`,
+        initialMessage:
+          item.initialMessage ||
+          `Hi ${item.postedBy ? item.postedBy.split(' ')[0] : 'there'}! I saw your post for "${item.title || 'this item'}". Is it still available?`,
       });
 
       const thread = res?.thread || res;
       if (thread && thread.id) {
+        const socket = getSocket();
+        if (socket) socket.emit('thread:join', thread.id);
+
         setThreads(prev => {
           const exists = prev.some(t => t.id === thread.id);
           return exists ? prev.map(t => (t.id === thread.id ? thread : t)) : [thread, ...prev];
@@ -138,51 +247,25 @@ export function AppProvider({ children }) {
       }
     } catch (err) {
       console.error('Failed to create thread on backend:', err);
+      addToast('alert-triangle', 'Cannot Open Chat', err.message || 'Please try again.');
+      return null;
     }
-
-    // Fallback in-memory behavior if backend call fails
-    let targetThreadId = null;
-    setThreads(prev => {
-      const existing = prev.find(t => t.itemId === item.id || (item.postedBy && t.participantName === item.postedBy));
-      if (existing) {
-        targetThreadId = existing.id;
-        return prev;
-      }
-      const newThread = {
-        id: `thread_${item.id || Date.now()}_${Date.now()}`,
-        itemId: item.id || null,
-        itemTitle: item.title || 'Community Item',
-        participantName: item.postedBy || 'Community Member',
-        participantAvatar: item.avatar || (item.postedBy ? item.postedBy.slice(0, 2).toUpperCase() : 'CM'),
-        unreadCount: 0,
-        messages: [
-          {
-            id: `m_${Date.now()}`,
-            from: 'me',
-            text: `Hi ${item.postedBy ? item.postedBy.split(' ')[0] : 'there'}! I saw your post for "${item.title || 'this item'}". Is it still available?`,
-            timestamp: new Date().toISOString(),
-          }
-        ],
-      };
-      targetThreadId = newThread.id;
-      return [newThread, ...prev];
-    });
-    if (targetThreadId) {
-      setActiveThreadId(targetThreadId);
-    }
-    return targetThreadId;
-  }, []);
+    return null;
+  }, [addToast]);
 
   // ── Send Message ────────────────────────────────────────────────────────────
-  const sendMessage = useCallback(async (threadId, text) => {
+  const sendMessage = useCallback(async (threadId, payload) => {
+    const body = typeof payload === 'string' ? { text: payload } : (payload || {});
+    const tempId = `m_${Date.now()}`;
     const optimisticMsg = {
-      id: `m_${Date.now()}`,
+      id: tempId,
       from: 'me',
-      text,
+      text: body.text || '',
+      attachmentPhoto: body.attachmentPhoto || null,
+      attachmentName: body.attachmentName || null,
       timestamp: new Date().toISOString(),
     };
 
-    // Optimistic UI update
     setThreads(prev =>
       prev.map(t =>
         t.id === threadId
@@ -195,17 +278,16 @@ export function AppProvider({ children }) {
     );
 
     try {
-      // Call backend POST /api/messages/threads/:threadId/messages
-      const res = await api.messages.sendMessage(threadId, text);
+      const res = await api.messages.sendMessage(threadId, body);
       if (res && res.thread) {
         setThreads(prev => prev.map(t => (t.id === threadId ? res.thread : t)));
       }
     } catch (err) {
       console.warn('Failed to send message to backend:', err.message);
+      addToast('alert-triangle', 'Message Failed', err.message || 'Could not deliver message.');
     }
-  }, []);
+  }, [addToast]);
 
-  // ── Receive Message ─────────────────────────────────────────────────────────
   const receiveMessage = useCallback((threadId, text) => {
     setThreads(prev =>
       prev.map(t =>
@@ -223,17 +305,17 @@ export function AppProvider({ children }) {
     );
   }, []);
 
-  // ── Mark Thread as Read ─────────────────────────────────────────────────────
-  const markRead = useCallback(async (threadId) => {
-    setThreads(prev =>
-      prev.map(t => (t.id === threadId ? { ...t, unreadCount: 0 } : t))
-    );
+  const emitTypingStart = useCallback((threadId) => {
+    const socket = getSocket();
+    if (socket && threadId) {
+      socket.emit('typing:start', { threadId });
+    }
+  }, []);
 
-    try {
-      // Call backend PUT /api/messages/threads/:threadId/read
-      await api.messages.markRead(threadId);
-    } catch (err) {
-      // Ignore background read error
+  const emitTypingStop = useCallback((threadId) => {
+    const socket = getSocket();
+    if (socket && threadId) {
+      socket.emit('typing:stop', { threadId });
     }
   }, []);
 
@@ -243,8 +325,8 @@ export function AppProvider({ children }) {
     addToast('leaf', `+${amount} pts`, reason);
 
     try {
-      // Call backend POST /api/user/points
-      const res = await api.user.awardPoints(amount, reason);
+      const reasonStr = typeof reason === 'string' ? reason : 'Eco challenge reward';
+      const res = await api.user.awardPoints(amount, reasonStr);
       if (res && res.user) {
         setUser(res.user);
       }
@@ -281,8 +363,7 @@ export function AppProvider({ children }) {
     setTimeout(() => setLastLoggedAction(null), 1600);
 
     try {
-      // Call backend POST /api/recycling/log
-      const res = await api.recycling.logDropoff({ category, action: 'recycled' });
+      const res = await api.recycling.logRecycling({ category, action: 'recycled' });
       if (res && res.user) {
         setUser(res.user);
       }
@@ -303,8 +384,7 @@ export function AppProvider({ children }) {
     setTimeout(() => setLastLoggedAction(null), 1600);
 
     try {
-      // Call backend POST /api/recycling/log
-      const res = await api.recycling.logDropoff({ action: 'donated' });
+      const res = await api.recycling.logRecycling({ action: 'donated' });
       if (res && res.user) {
         setUser(res.user);
       }
@@ -321,7 +401,6 @@ export function AppProvider({ children }) {
     setMealsAvailable(m => Math.max(0, m - 1));
 
     try {
-      // Call backend POST /api/recycling/claim-meal
       const res = await api.recycling.claimMeal();
       if (res && typeof res.mealsAvailable === 'number') {
         setMealsAvailable(res.mealsAvailable);
@@ -360,6 +439,7 @@ export function AppProvider({ children }) {
 
   // ── Logout ──────────────────────────────────────────────────────────────────
   const logout = useCallback(async () => {
+    disconnectSocket();
     try {
       await api.auth.logout();
     } catch (_) {}
@@ -370,13 +450,23 @@ export function AppProvider({ children }) {
   }, []);
 
   // ── Unlock Badge ──────────────────────────────────────────────────────────
-  const unlockBadge = useCallback((badgeId) => {
+  const unlockBadge = useCallback(async (badgeId) => {
+    let wasNew = false;
     setUser(prev => {
       const currentBadges = prev.badges || [];
       if (currentBadges.includes(badgeId)) return prev;
+      wasNew = true;
       return { ...prev, badges: [...currentBadges, badgeId] };
     });
-    addToast('award', 'Achievement Unlocked!', `You earned the "${badgeId.replace(/-/g, ' ')}" badge!`);
+    if (wasNew) {
+      addToast('award', 'Achievement Unlocked!', `You earned the "${badgeId.replace(/-/g, ' ')}" badge!`);
+    }
+    try {
+      const res = await api.user.unlockBadge(badgeId);
+      if (res && res.user) {
+        setUser(res.user);
+      }
+    } catch (_) {}
   }, [addToast]);
 
   return (
@@ -402,6 +492,10 @@ export function AppProvider({ children }) {
       receiveMessage,
       markRead,
       refreshUserData,
+      onlineUserIds,
+      typingByThread,
+      emitTypingStart,
+      emitTypingStop,
     }}>
       {children}
     </AppContext.Provider>

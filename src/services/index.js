@@ -10,6 +10,7 @@ export { messagesService } from './messagesService';
 export { recyclingService } from './recyclingService';
 export { mapService } from './mapService';
 export { learnService } from './learnService';
+export { contactService } from './contactService';
 export { request as apiClient } from './apiClient';
 
 // Default export combining all services
@@ -20,6 +21,7 @@ import { messagesService } from './messagesService';
 import { recyclingService } from './recyclingService';
 import { mapService } from './mapService';
 import { learnService } from './learnService';
+import { contactService } from './contactService';
 
 export const api = {
   auth: authService,
@@ -32,6 +34,7 @@ export const api = {
   recycling: recyclingService,
   map: mapService,
   learn: learnService,
+  contact: contactService,
 };
 
 export default api;

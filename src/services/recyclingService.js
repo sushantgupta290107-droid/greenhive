@@ -86,7 +86,13 @@ export const recyclingService = {
    * @returns {Promise<Array>}
    */
   async getEcoTips() {
-    return MOCK_ECO_TIPS;
+    try {
+      const res = await request('/recycling/tips');
+      if (Array.isArray(res) && res.length > 0) return res;
+      return MOCK_ECO_TIPS;
+    } catch (_) {
+      return MOCK_ECO_TIPS;
+    }
   },
 };
 

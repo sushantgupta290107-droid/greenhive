@@ -1,6 +1,8 @@
 import Icon from '../components/Icon';
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
+import api from '../services/api';
+import { compressImageToDataUrl } from '../utils/imageUtils';
 
 function formatTime(iso) {
   if (!iso) return '';
@@ -39,7 +41,7 @@ function Avatar({ initials = '?', size = 44 }) {
   );
 }
 
-function ThreadList({ threads, onSelect, onNewChat }) {
+function ThreadList({ threads, onlineUserIds, onSelect, onNewChat }) {
   const [search, setSearch] = useState('');
 
   const filtered = threads.filter(t => {
@@ -88,8 +90,9 @@ function ThreadList({ threads, onSelect, onNewChat }) {
       ) : (
         <div className="thread-list" role="list" aria-label="Message threads">
           {filtered.map(t => {
-            const lastMsg = t.messages[t.messages.length - 1];
+            const lastMsg = (t.messages || [])[(t.messages || []).length - 1];
             const hasUnread = t.unreadCount > 0;
+            const isOnline = t.participantId && onlineUserIds.includes(t.participantId);
             return (
               <button
                 key={t.id}
@@ -101,7 +104,7 @@ function ThreadList({ threads, onSelect, onNewChat }) {
               >
                 <div className="thread-avatar-wrap" aria-hidden="true">
                   <Avatar initials={t.participantAvatar} size={50} />
-                  <span className="thread-online-dot" />
+                  {isOnline && <span className="thread-online-dot" />}
                 </div>
 
                 <div className="thread-info">
@@ -125,7 +128,12 @@ function ThreadList({ threads, onSelect, onNewChat }) {
                   <div className="thread-preview-row">
                     <p className={`thread-preview ${hasUnread ? 'thread-preview--unread' : ''}`}>
                       {lastMsg
-                        ? <>{lastMsg.from === 'me' ? <><Icon name="check" size="0.9em" /> You: </> : ''}{lastMsg.text}</>
+                        ? (
+                          <>
+                            {lastMsg.from === 'me' ? <><Icon name="check" size="0.9em" /> You: </> : ''}
+                            {lastMsg.attachmentPhoto && !lastMsg.text ? '📷 Photo' : lastMsg.text}
+                          </>
+                        )
                         : 'Start the conversation…'}
                     </p>
                     {hasUnread && (
@@ -147,31 +155,64 @@ function ThreadList({ threads, onSelect, onNewChat }) {
 }
 
 function ChatView({ thread, onBack }) {
-  const { sendMessage, receiveMessage } = useApp();
+  const {
+    sendMessage,
+    onlineUserIds,
+    typingByThread,
+    emitTypingStart,
+    emitTypingStop,
+    addToast,
+  } = useApp();
   const [input, setInput] = useState('');
-  const [isTyping, setIsTyping] = useState(false);
+  const [pendingPhoto, setPendingPhoto] = useState(null);
+  const [pendingPhotoName, setPendingPhotoName] = useState('');
   const [sendAnim, setSendAnim] = useState(false);
   const bottomRef = useRef(null);
   const inputRef = useRef(null);
   const typingTimer = useRef(null);
   const fileInputRef = useRef(null);
 
+  const isOnline = thread.participantId && onlineUserIds.includes(thread.participantId);
+  const typingInfo = typingByThread[thread.id];
+  const isTyping = Boolean(typingInfo);
+
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [thread.messages.length, isTyping]);
+  }, [(thread.messages || []).length, isTyping]);
 
   useEffect(() => {
     setTimeout(() => inputRef.current?.focus(), 150);
     return () => {
       if (typingTimer.current) clearTimeout(typingTimer.current);
+      emitTypingStop(thread.id);
     };
-  }, []);
+  }, [thread.id, emitTypingStop]);
 
-  const handleSend = (text) => {
-    const trimmed = (text || input).trim();
-    if (!trimmed) return;
-    sendMessage(thread.id, trimmed);
-    setInput('');
+  const handleInputChange = (val) => {
+    setInput(val);
+    emitTypingStart(thread.id);
+    if (typingTimer.current) clearTimeout(typingTimer.current);
+    typingTimer.current = setTimeout(() => {
+      emitTypingStop(thread.id);
+    }, 1500);
+  };
+
+  const handleSend = (overrideText) => {
+    const trimmed = (overrideText !== undefined ? overrideText : input).trim();
+    if (!trimmed && !pendingPhoto) return;
+
+    sendMessage(thread.id, {
+      text: trimmed,
+      attachmentPhoto: pendingPhoto || null,
+      attachmentName: pendingPhotoName || null,
+    });
+
+    if (overrideText === undefined) {
+      setInput('');
+    }
+    setPendingPhoto(null);
+    setPendingPhotoName('');
+    emitTypingStop(thread.id);
     setSendAnim(true);
     setTimeout(() => setSendAnim(false), 300);
   };
@@ -181,16 +222,23 @@ function ChatView({ thread, onBack }) {
     handleSend();
   };
 
-  const handleFileChange = (e) => {
+  const handleFileChange = async (e) => {
     const file = e.target.files?.[0];
-    if (file) {
-      handleSend(`📷 Sent a photo of pickup spot: ${file.name}`);
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageToDataUrl(file);
+      setPendingPhoto(dataUrl);
+      setPendingPhotoName(file.name);
+    } catch (err) {
+      addToast('alert-triangle', 'Photo Error', err.message || 'Could not attach photo.');
+    } finally {
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
   const grouped = [];
   let lastDay = null;
-  thread.messages.forEach(msg => {
+  (thread.messages || []).forEach(msg => {
     const day = new Date(msg.timestamp).toDateString();
     if (day !== lastDay) {
       grouped.push({ type: 'divider', day: formatDay(msg.timestamp), key: `d-${day}` });
@@ -200,11 +248,11 @@ function ChatView({ thread, onBack }) {
   });
 
   const quickReplies = [
-    "Is this still available?",
-    "Where can we meet?",
-    "Can I pick it up today at 5?",
-    "Sounds great, see you soon!",
-    "Thanks so much!"
+    'Is this still available?',
+    'Where can we meet?',
+    'Can I pick it up today at 5?',
+    'Sounds great, see you soon!',
+    'Thanks so much!',
   ];
 
   return (
@@ -222,13 +270,25 @@ function ChatView({ thread, onBack }) {
 
         <div className="chat-header-avatar" aria-hidden="true" style={{ position: 'relative' }}>
           <Avatar initials={thread.participantAvatar} size={42} />
-          <span className="chat-online-dot" style={{ position: 'absolute', bottom: 0, right: 0, width: 10, height: 10, background: '#43A047', borderRadius: '50%', border: '2px solid #fff' }} />
+          <span
+            className="chat-online-dot"
+            style={{
+              position: 'absolute',
+              bottom: 0,
+              right: 0,
+              width: 10,
+              height: 10,
+              background: isOnline ? '#43A047' : '#9E9E9E',
+              borderRadius: '50%',
+              border: '2px solid #fff',
+            }}
+          />
         </div>
 
         <div className="chat-header-info" style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--text-primary)' }}>{thread.participantName}</div>
-          <div style={{ fontSize: '0.78rem', color: isTyping ? 'var(--primary)' : '#43A047', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-            {isTyping ? <><Icon name="edit-2" size="0.9em" /> typing…</> : <><Icon name="circle" size="0.6em" /> Active now</>}
+          <div style={{ fontSize: '0.78rem', color: isTyping ? 'var(--primary)' : isOnline ? '#43A047' : 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+            {isTyping ? <><Icon name="edit-2" size="0.9em" /> typing…</> : isOnline ? <><Icon name="circle" size="0.6em" /> Online now</> : 'Offline'}
           </div>
         </div>
 
@@ -247,7 +307,7 @@ function ChatView({ thread, onBack }) {
         aria-live="polite"
         style={{ flex: 1, overflowY: 'auto', padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}
       >
-        {thread.messages.length === 0 && (
+        {(thread.messages || []).length === 0 && (
           <div className="chat-empty" style={{ textAlign: 'center', margin: 'auto', padding: '2rem' }}>
             <div className="chat-empty-avatar" aria-hidden="true" style={{ display: 'flex', justifyContent: 'center', marginBottom: '0.75rem' }}>
               <Avatar initials={thread.participantAvatar} size={64} />
@@ -284,7 +344,7 @@ function ChatView({ thread, onBack }) {
                 <div
                   className={`chat-bubble ${item.from === 'me' ? 'chat-bubble--me' : 'chat-bubble--other'}`}
                   style={{
-                    padding: '0.7rem 1rem',
+                    padding: item.attachmentPhoto ? '0.5rem' : '0.7rem 1rem',
                     borderRadius: item.from === 'me' ? '18px 18px 2px 18px' : '18px 18px 18px 2px',
                     background: item.from === 'me' ? 'var(--primary)' : 'var(--bg-card)',
                     color: item.from === 'me' ? '#fff' : 'var(--text-primary)',
@@ -294,7 +354,25 @@ function ChatView({ thread, onBack }) {
                     wordBreak: 'break-word',
                   }}
                 >
-                  {item.text}
+                  {item.attachmentPhoto && (
+                    <img
+                      src={item.attachmentPhoto}
+                      alt={item.attachmentName || 'Shared attachment'}
+                      style={{
+                        maxWidth: '260px',
+                        maxHeight: '220px',
+                        borderRadius: '12px',
+                        display: 'block',
+                        objectFit: 'cover',
+                        marginBottom: item.text ? '0.45rem' : 0,
+                      }}
+                    />
+                  )}
+                  {item.text && (
+                    <div style={item.attachmentPhoto ? { padding: '0 0.4rem 0.2rem' } : undefined}>
+                      {item.text}
+                    </div>
+                  )}
                 </div>
                 <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)', marginTop: '0.25rem', padding: '0 0.25rem' }}>
                   {item.from === 'me' && <><Icon name="check" size="0.85em" /> </>}{formatTime(item.timestamp)}
@@ -334,13 +412,30 @@ function ChatView({ thread, onBack }) {
               color: 'var(--primary)',
               whiteSpace: 'nowrap',
               cursor: 'pointer',
-              fontWeight: '600'
+              fontWeight: '600',
             }}
           >
             {q}
           </button>
         ))}
       </div>
+
+      {/* Pending photo preview */}
+      {pendingPhoto && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '0.5rem 1rem', background: 'var(--bg-card)', borderTop: '1px solid var(--border-card)' }}>
+          <img src={pendingPhoto} alt="Preview" style={{ width: 48, height: 48, borderRadius: 8, objectFit: 'cover' }} />
+          <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {pendingPhotoName || 'Attached photo'}
+          </span>
+          <button
+            type="button"
+            onClick={() => { setPendingPhoto(null); setPendingPhotoName(''); }}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#c62828', fontWeight: 700 }}
+          >
+            ✕ Remove
+          </button>
+        </div>
+      )}
 
       {/* Input bar */}
       <form className="chat-input-bar" onSubmit={handleSubmit} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.75rem 1rem', background: 'var(--bg-card)', borderTop: '1px solid var(--border-card)' }}>
@@ -357,7 +452,7 @@ function ChatView({ thread, onBack }) {
           aria-label="Attach photo"
           onClick={() => fileInputRef.current?.click()}
           style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '0.4rem', fontSize: '1.2rem', display: 'flex', alignItems: 'center' }}
-          title="Attach photo or location snap"
+          title="Attach photo of pickup spot or item"
         >
           <Icon name="paperclip" />
         </button>
@@ -368,7 +463,7 @@ function ChatView({ thread, onBack }) {
           className="chat-input-field"
           placeholder={`Message ${thread.participantName.split(' ')[0]}…`}
           value={input}
-          onChange={e => setInput(e.target.value)}
+          onChange={e => handleInputChange(e.target.value)}
           aria-label="Type a message"
           autoComplete="off"
           style={{ flex: 1, padding: '0.65rem 1rem', borderRadius: '25px', border: '1.5px solid var(--border-card)', background: 'var(--bg)', outline: 'none', fontSize: '0.9rem' }}
@@ -378,9 +473,9 @@ function ChatView({ thread, onBack }) {
           type="submit"
           className={`chat-send-btn ${sendAnim ? 'chat-send-btn--pulse' : ''}`}
           aria-label="Send message"
-          disabled={!input.trim()}
+          disabled={!input.trim() && !pendingPhoto}
           style={{
-            background: input.trim() ? 'var(--primary)' : '#ccc',
+            background: (input.trim() || pendingPhoto) ? 'var(--primary)' : '#ccc',
             color: '#fff',
             border: 'none',
             borderRadius: '50%',
@@ -389,7 +484,7 @@ function ChatView({ thread, onBack }) {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            cursor: input.trim() ? 'pointer' : 'default',
+            cursor: (input.trim() || pendingPhoto) ? 'pointer' : 'default',
             transition: 'background 0.2s ease',
           }}
         >
@@ -400,13 +495,25 @@ function ChatView({ thread, onBack }) {
   );
 }
 
+const FALLBACK_CONTACTS = [
+  { id: 'usr_priya', name: 'Priya Sharma', role: 'Campus Eco Coordinator', avatar: 'PS' },
+  { id: 'usr_rohan', name: 'Rohan Verma', role: 'Hostel Block B Eco Rep', avatar: 'RV' },
+  { id: 'usr_sanya', name: 'Sanya Gupta', role: 'Textbook Exchange Lead', avatar: 'SG' },
+  { id: 'usr_support', name: 'Green Hive Team', role: 'Platform Support & Queries', avatar: 'GH' },
+];
+
 function NewChatModal({ onClose, onStartChat }) {
-  const COMMUNITY_CONTACTS = [
-    { name: 'Priya Sharma', role: 'Campus Eco Coordinator', avatar: 'PS', initialMsg: 'Hi! Let me know if you need help with recycling bin drops or e-waste collection.' },
-    { name: 'Rohan Verma', role: 'Hostel Block B Eco Rep', avatar: 'RV', initialMsg: 'Hey, I can help coordinate item swaps or cleanups around Block B.' },
-    { name: 'Sanya Gupta', role: 'Textbook Exchange Lead', avatar: 'SG', initialMsg: 'Looking for a particular semester textbook or study guide? Ask me!' },
-    { name: 'Green Hive Team', role: 'Platform Support & Queries', avatar: 'GH', initialMsg: 'Welcome to Green Hive! How can we assist your sustainability journey today?' }
-  ];
+  const [contacts, setContacts] = useState(FALLBACK_CONTACTS);
+
+  useEffect(() => {
+    api.messages.getContacts()
+      .then(res => {
+        if (res?.contacts && res.contacts.length > 0) {
+          setContacts(res.contacts);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   return (
     <div
@@ -420,10 +527,10 @@ function NewChatModal({ onClose, onStartChat }) {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: '1rem'
+        padding: '1rem',
       }}
     >
-      <div style={{ background: '#fff', borderRadius: '16px', maxWidth: '480px', width: '100%', padding: '1.5rem', boxShadow: '0 10px 30px rgba(0,0,0,0.2)' }}>
+      <div style={{ background: '#fff', borderRadius: '16px', maxWidth: '480px', width: '100%', maxHeight: '80vh', overflowY: 'auto', padding: '1.5rem', boxShadow: '0 10px 30px rgba(0,0,0,0.2)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
           <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <Icon name="users" /> New Conversation
@@ -434,9 +541,9 @@ function NewChatModal({ onClose, onStartChat }) {
           Connect directly with campus sustainability coordinators, item traders, and student leads:
         </p>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-          {COMMUNITY_CONTACTS.map((c, i) => (
+          {contacts.map((c, i) => (
             <div
-              key={i}
+              key={c.id || i}
               onClick={() => onStartChat(c)}
               style={{
                 display: 'flex',
@@ -468,7 +575,7 @@ function NewChatModal({ onClose, onStartChat }) {
 }
 
 export default function MessagesPage() {
-  const { threads, markRead, unreadTotal, activeThreadId, setActiveThreadId, openThread } = useApp();
+  const { threads, markRead, unreadTotal, activeThreadId, setActiveThreadId, openThread, onlineUserIds } = useApp();
   const [activeThread, setActiveThread] = useState(null);
   const [showNewModal, setShowNewModal] = useState(false);
 
@@ -483,14 +590,16 @@ export default function MessagesPage() {
     if (setActiveThreadId) setActiveThreadId(null);
   };
 
-  const handleStartContactChat = (contact) => {
-    const threadId = openThread({
-      id: `contact_${Date.now()}`,
+  const handleStartContactChat = async (contact) => {
+    setShowNewModal(false);
+    await openThread({
+      id: `contact_${contact.id || Date.now()}`,
       title: contact.role,
+      userId: contact.id,
       postedBy: contact.name,
       avatar: contact.avatar,
+      initialMessage: `Hi ${contact.name.split(' ')[0]}! Reaching out via Green Hive.`,
     });
-    setShowNewModal(false);
   };
 
   const liveThread = activeThreadId
@@ -517,7 +626,7 @@ export default function MessagesPage() {
               </span>
             )}
           </div>
-          <p>Chat with fellow students about item pickups, recycling questions, and sharing.</p>
+          <p>Chat with fellow students in real time about item pickups, recycling questions, and sharing.</p>
         </div>
       </div>
 
@@ -525,13 +634,14 @@ export default function MessagesPage() {
         <div className="container" style={{ maxWidth: 720 }}>
           <ThreadList
             threads={threads}
+            onlineUserIds={onlineUserIds}
             onSelect={handleSelectThread}
             onNewChat={() => setShowNewModal(true)}
           />
 
           {threads.length > 0 && (
             <p className="inbox-footer-hint" style={{ marginTop: '1.5rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-              <Icon name="lightbulb" /> Tip: Tap any conversation to chat in real-time or arrange pick-up times
+              <Icon name="lightbulb" /> Tip: Tap any conversation to chat in real-time or attach pickup photos
             </p>
           )}
         </div>

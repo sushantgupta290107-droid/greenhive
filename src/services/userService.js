@@ -73,6 +73,30 @@ export const userService = {
   },
 
   /**
+   * Unlock an achievement badge
+   * @param {string} badgeId
+   * @returns {Promise<{ user: object }>}
+   */
+  async unlockBadge(badgeId) {
+    try {
+      return await request('/user/badges', {
+        method: 'POST',
+        body: JSON.stringify({ badgeId }),
+      });
+    } catch (err) {
+      if (err.isOffline) {
+        const cached = localStorage.getItem('gh-user');
+        const user = cached ? JSON.parse(cached) : MOCK_USER;
+        const badges = Array.isArray(user.badges) ? user.badges : [];
+        const updated = badges.includes(badgeId) ? user : { ...user, badges: [...badges, badgeId] };
+        localStorage.setItem('gh-user', JSON.stringify(updated));
+        return { user: updated };
+      }
+      throw err;
+    }
+  },
+
+  /**
    * Fetch live community leaderboard
    * @returns {Promise<{ leaderboard: Array }>}
    */

@@ -3,7 +3,15 @@
  * Centralized HTTP request client with Bearer authorization and error handling.
  */
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
+const RAW_API_BASE = (import.meta.env.VITE_API_URL || '/api').trim();
+export const API_BASE_URL = RAW_API_BASE.replace(/\/+$/, '');
+
+export function getSocketBaseUrl() {
+  if (/^https?:\/\//i.test(API_BASE_URL)) {
+    return API_BASE_URL.replace(/\/api$/i, '');
+  }
+  return window.location.origin;
+}
 
 /**
  * Standard HTTP request wrapper
@@ -19,7 +27,7 @@ export async function request(endpoint, options = {}) {
   };
 
   const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
-  let url = `${API_BASE_URL}${cleanEndpoint}`;
+  const url = `${API_BASE_URL}${cleanEndpoint}`;
 
   try {
     const res = await fetch(url, {
@@ -30,12 +38,19 @@ export async function request(endpoint, options = {}) {
     const data = await res.json().catch(() => null);
 
     if (!res.ok) {
+      if (res.status === 401 && !cleanEndpoint.startsWith('/auth/login') && !cleanEndpoint.startsWith('/auth/register')) {
+        localStorage.removeItem('gh-token');
+        localStorage.removeItem('gh-auth');
+        localStorage.removeItem('gh-user');
+        window.dispatchEvent(new CustomEvent('gh-unauthorized'));
+      }
+
       const message = data?.message || data?.error || `Request failed with status ${res.status}`;
       const err = new Error(message);
       err.status = res.status;
       err.data = data;
-      // Mark as offline when backend is not running, proxy fails, or endpoint is not yet implemented
-      if (res.status === 404 || res.status === 502 || res.status === 503 || res.status === 504) {
+      // Mark as offline only when backend is unreachable or proxy fails
+      if (res.status === 502 || res.status === 503 || res.status === 504) {
         err.isOffline = true;
       }
       throw err;
@@ -43,7 +58,7 @@ export async function request(endpoint, options = {}) {
 
     return data;
   } catch (err) {
-    if (err.isOffline) {
+    if (err.isOffline || err.status) {
       throw err;
     }
     if (
@@ -53,7 +68,7 @@ export async function request(endpoint, options = {}) {
       err.message?.includes('NetworkError')
     ) {
       const offlineErr = new Error(
-        `Backend server unreachable at ${API_BASE_URL}. Ensure your backend is running.`
+        `Backend server unreachable at ${API_BASE_URL}. Please check your connection or try again in a moment.`
       );
       offlineErr.isOffline = true;
       offlineErr.status = 0;
@@ -64,4 +79,3 @@ export async function request(endpoint, options = {}) {
 }
 
 export default request;
-

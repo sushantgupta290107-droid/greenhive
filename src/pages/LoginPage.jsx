@@ -63,7 +63,7 @@ export default function LoginPage({ onLogin }) {
       console.error('Auth error:', err);
       if (err.isOffline) {
         setError(
-          'Cannot reach backend server. Please make sure the backend is running at http://localhost:5000 (run `npm run server`).'
+          'Cannot reach the backend server right now. If this is the first request after inactivity, please wait a few seconds and try again.'
         );
       } else {
         setError(err.message || 'Authentication failed. Please verify your credentials.');

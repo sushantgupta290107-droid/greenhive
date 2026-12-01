@@ -79,23 +79,42 @@ export const messagesService = {
   },
 
   /**
-   * Send a new message to a thread
+   * Fetch campus eco contacts & community users
+   * @returns {Promise<{ contacts: Array }>}
+   */
+  async getContacts() {
+    try {
+      const res = await request('/messages/contacts');
+      return res?.contacts ? res : { contacts: [] };
+    } catch (err) {
+      if (err.isOffline) {
+        return { contacts: [] };
+      }
+      throw err;
+    }
+  },
+
+  /**
+   * Send a new message (text and/or compressed photo) to a thread
    * @param {string} threadId
-   * @param {string} text
+   * @param {string | { text?: string, attachmentPhoto?: string, attachmentName?: string }} payload
    * @returns {Promise<{ message: object, thread: object }>}
    */
-  async sendMessage(threadId, text) {
+  async sendMessage(threadId, payload) {
+    const body = typeof payload === 'string' ? { text: payload } : (payload || {});
     try {
       return await request(`/messages/threads/${threadId}/messages`, {
         method: 'POST',
-        body: JSON.stringify({ text }),
+        body: JSON.stringify(body),
       });
     } catch (err) {
       if (err.isOffline) {
         const newMsg = {
           id: `msg_${Date.now()}`,
           from: 'me',
-          text,
+          text: body.text || '',
+          attachmentPhoto: body.attachmentPhoto || null,
+          attachmentName: body.attachmentName || null,
           timestamp: new Date().toISOString(),
         };
         return { message: newMsg };

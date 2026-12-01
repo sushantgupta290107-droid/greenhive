@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { authService } from './services';
+import { disconnectSocket } from './services/socketClient';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import ToastContainer from './components/ToastContainer';
@@ -55,6 +56,15 @@ function AppContent() {
 
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(() => authService.isAuthenticated());
+
+  useEffect(() => {
+    const onUnauthorized = () => {
+      disconnectSocket();
+      setIsAuthenticated(false);
+    };
+    window.addEventListener('gh-unauthorized', onUnauthorized);
+    return () => window.removeEventListener('gh-unauthorized', onUnauthorized);
+  }, []);
 
   if (!isAuthenticated) {
     return <LoginPage onLogin={() => setIsAuthenticated(true)} />;

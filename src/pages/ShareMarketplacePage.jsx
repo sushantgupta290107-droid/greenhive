@@ -1,7 +1,8 @@
 import Icon from '../components/Icon';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import api from '../services/api';
+import { compressImageToDataUrl } from '../utils/imageUtils';
 
 const CATEGORIES = ['All', 'Clothes', 'Shoes', 'Other'];
 const CONDITIONS = ['New', 'Good', 'Worn'];
@@ -15,13 +16,16 @@ const CONDITION_COLORS = {
 function timeAgo(dateStr) {
   if (!dateStr) return '';
   const diff = (Date.now() - new Date(dateStr)) / 60000;
-  if (diff < 60) return `${Math.floor(diff)}m ago`;
+  if (diff < 60) return `${Math.max(0, Math.floor(diff))}m ago`;
   if (diff < 1440) return `${Math.floor(diff / 60)}h ago`;
   return `${Math.floor(diff / 1440)}d ago`;
 }
 
-function ItemDetailSheet({ item, onClose, onMessage }) {
+function ItemDetailSheet({ item, currentUserId, onClose, onMessage, onDelete, onToggleClaim }) {
   const cond = CONDITION_COLORS[item.condition] || CONDITION_COLORS.Good;
+  const isOwner = currentUserId && item.userId === currentUserId;
+  const isClaimed = item.status === 'claimed';
+
   return (
     <div
       className="modal-overlay share-detail-overlay"
@@ -34,13 +38,18 @@ function ItemDetailSheet({ item, onClose, onMessage }) {
         <button className="modal-close-btn" onClick={onClose} aria-label="Close detail">✕</button>
 
         <div className="share-detail-hero">
-          <span className="share-detail-emoji"><Icon name={item.emoji || 'package'} /></span>
+          {item.photo ? (
+            <img src={item.photo} alt={item.title} className="share-detail-img" />
+          ) : (
+            <span className="share-detail-emoji"><Icon name={item.emoji || 'package'} /></span>
+          )}
         </div>
 
         <div className="share-detail-body">
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
             <span className={`badge-tag ${cond.cls}`}>{cond.label}</span>
             <span className="badge-tag badge-green">{item.category}</span>
+            {isClaimed && <span className="badge-tag badge-earth">Claimed</span>}
           </div>
           <h2 style={{ marginBottom: '0.5rem', fontSize: '1.4rem' }}>{item.title}</h2>
           <p style={{ color: 'var(--text-secondary)', marginBottom: '1rem', lineHeight: 1.7 }}>
@@ -54,13 +63,37 @@ function ItemDetailSheet({ item, onClose, onMessage }) {
             {item.distance && <span><Icon name="map" /> {item.distance}</span>}
           </div>
 
-          <button
-            className="btn btn-primary share-msg-btn"
-            id={`request-item-btn-${item.id}`}
-            onClick={() => onMessage(item)}
-          >
-            <Icon name="handshake" /> Request Item from {(item.postedBy || 'Poster').split(' ')[0]}
-          </button>
+          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', marginTop: '1rem' }}>
+            {!isOwner && (
+              <button
+                className="btn btn-primary share-msg-btn"
+                style={{ flex: 1 }}
+                id={`request-item-btn-${item.id}`}
+                onClick={() => onMessage(item)}
+              >
+                <Icon name="handshake" /> Request Item from {(item.postedBy || 'Poster').split(' ')[0]}
+              </button>
+            )}
+
+            {isOwner && (
+              <>
+                <button
+                  className="btn btn-outline"
+                  style={{ flex: 1 }}
+                  onClick={() => onToggleClaim(item)}
+                >
+                  <Icon name={isClaimed ? 'refresh-cw' : 'check'} /> {isClaimed ? 'Mark Available' : 'Mark as Claimed'}
+                </button>
+                <button
+                  className="btn btn-ghost"
+                  style={{ color: '#c62828' }}
+                  onClick={() => onDelete(item.id)}
+                >
+                  <Icon name="trash-2" /> Delete Listing
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -75,7 +108,26 @@ function AddPostForm({ onSubmit, onCancel, userName }) {
     description: '',
     pickup: '',
   });
+  const [photo, setPhoto] = useState(null);
+  const [photoError, setPhotoError] = useState('');
+  const [compressing, setCompressing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const fileRef = useRef(null);
+
+  const handlePhotoChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setPhotoError('');
+    setCompressing(true);
+    try {
+      const dataUrl = await compressImageToDataUrl(file);
+      setPhoto(dataUrl);
+    } catch (err) {
+      setPhotoError(err.message || 'Failed to process photo.');
+    } finally {
+      setCompressing(false);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -83,7 +135,7 @@ function AddPostForm({ onSubmit, onCancel, userName }) {
     try {
       await onSubmit({
         ...form,
-        photo: null,
+        photo,
         emoji: form.category === 'Clothes' ? 'shirt' : form.category === 'Shoes' ? 'footprints' : 'package',
         postedBy: userName || 'You',
         avatar: (userName || 'You').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase(),
@@ -159,11 +211,54 @@ function AddPostForm({ onSubmit, onCancel, userName }) {
               required
             />
           </div>
+
+          <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+            <label className="form-label" htmlFor="share-photo-input">Item Photo (stored in Neon DB)</label>
+            <input
+              ref={fileRef}
+              id="share-photo-input"
+              type="file"
+              accept="image/*"
+              style={{ display: 'none' }}
+              onChange={handlePhotoChange}
+            />
+            <div className="share-photo-grid">
+              {photo ? (
+                <div className="share-photo-slot share-photo-slot--filled">
+                  <img src={photo} alt="Preview" />
+                  <button
+                    type="button"
+                    className="share-photo-remove"
+                    aria-label="Remove photo"
+                    onClick={() => {
+                      setPhoto(null);
+                      if (fileRef.current) fileRef.current.value = '';
+                    }}
+                  >
+                    ✕
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="share-photo-slot share-photo-slot--add"
+                  onClick={() => fileRef.current?.click()}
+                  disabled={compressing}
+                >
+                  <span><Icon name={compressing ? 'loader' : 'plus'} className={compressing ? 'spin' : ''} /></span>
+                  <span>{compressing ? 'Optimizing…' : 'Upload Photo'}</span>
+                </button>
+              )}
+            </div>
+            {photoError && (
+              <p style={{ color: '#c62828', fontSize: '0.82rem', marginTop: '0.4rem' }}>{photoError}</p>
+            )}
+          </div>
         </div>
 
         <div style={{ display: 'flex', gap: '1rem', marginTop: '1.5rem', justifyContent: 'flex-end' }}>
           <button type="button" className="btn btn-ghost" onClick={onCancel} disabled={submitting}>Cancel</button>
-          <button type="submit" id="share-submit-btn" className="btn btn-primary" disabled={submitting}>
+          <button type="submit" id="share-submit-btn" className="btn btn-primary" disabled={submitting || compressing}>
             {submitting ? <><Icon name="loader" className="spin" /> Posting…</> : 'Post Item (+20 pts)'}
           </button>
         </div>
@@ -173,7 +268,7 @@ function AddPostForm({ onSubmit, onCancel, userName }) {
 }
 
 export default function ShareMarketplacePage() {
-  const { awardPoints, addToast, navigate, openThread, user } = useApp();
+  const { addToast, navigate, openThread, user, setUser } = useApp();
   const [listings, setListings] = useState([]);
   const [filter, setFilter] = useState('All');
   const [loading, setLoading] = useState(true);
@@ -182,7 +277,6 @@ export default function ShareMarketplacePage() {
   const [formSuccess, setFormSuccess] = useState(false);
   const [error, setError] = useState(null);
 
-  // ── Fetch Shared Items from Backend ─────────────────────────────────────────
   const fetchItems = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -192,7 +286,7 @@ export default function ShareMarketplacePage() {
       setListings(itemsList);
     } catch (err) {
       console.warn('Backend items fetch failed:', err.message);
-      setError('Could not connect to backend server. Make sure the backend server is running on http://localhost:5000.');
+      setError('Could not connect to backend server. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -213,17 +307,23 @@ export default function ShareMarketplacePage() {
         distance: '0 km',
         postedBy: data.postedBy,
         avatar: data.avatar,
-        postedAt: new Date().toISOString(),
         photo: data.photo || null,
         emoji: data.emoji,
       };
 
-      // Call backend POST /api/items
       const res = await api.items.createItem(postPayload);
       const createdItem = res?.item || res || { ...postPayload, id: `share_${Date.now()}` };
 
       setListings(prev => [createdItem, ...prev]);
-      awardPoints(20, 'Item posted — nice sharing!');
+
+      // Backend POST /api/items already awards +20 points & increments donated
+      if (res?.user) {
+        setUser(res.user);
+      } else if (typeof res?.userPoints === 'number') {
+        setUser(prev => ({ ...prev, points: res.userPoints, donated: (prev.donated || 0) + 1 }));
+      }
+      addToast('leaf', '+20 pts', 'Item posted — nice sharing!');
+
       setFormSuccess(true);
       setShowForm(false);
       setTimeout(() => setFormSuccess(false), 4000);
@@ -233,11 +333,37 @@ export default function ShareMarketplacePage() {
     }
   };
 
+  const handleDeleteItem = async (itemId) => {
+    try {
+      await api.items.deleteItem(itemId);
+      setListings(prev => prev.filter(it => it.id !== itemId));
+      setSelectedItem(null);
+      addToast('check', 'Listing Deleted', 'Your item has been removed.');
+    } catch (err) {
+      addToast('alert-triangle', 'Delete Failed', err.message || 'Could not delete item.');
+    }
+  };
+
+  const handleToggleClaim = async (item) => {
+    const nextStatus = item.status === 'claimed' ? 'available' : 'claimed';
+    try {
+      const res = await api.items.updateItem(item.id, { status: nextStatus });
+      const updated = res?.item || { ...item, status: nextStatus };
+      setListings(prev => prev.map(it => (it.id === item.id ? updated : it)));
+      setSelectedItem(updated);
+      addToast('check', nextStatus === 'claimed' ? 'Marked Claimed' : 'Marked Available', updated.title);
+    } catch (err) {
+      addToast('alert-triangle', 'Update Failed', err.message || 'Could not update item.');
+    }
+  };
+
   const handleMessagePoster = async (item) => {
     setSelectedItem(null);
-    await openThread(item);
-    navigate('messages');
-    addToast('message', 'Chat Opened', `Started conversation with ${(item.postedBy || 'user').split(' ')[0]}`);
+    const threadId = await openThread(item);
+    if (threadId) {
+      navigate('messages');
+      addToast('message', 'Chat Opened', `Started conversation with ${(item.postedBy || 'user').split(' ')[0]}`);
+    }
   };
 
   return (
@@ -306,12 +432,15 @@ export default function ShareMarketplacePage() {
             <div style={{ textAlign: 'center', padding: '4rem 0', color: 'var(--text-muted)' }}>
               <div style={{ fontSize: '3rem', marginBottom: '1rem' }}><Icon name="handshake" /></div>
               <h3>No items found in this category</h3>
-              <p>Be the first to post an item from the backend!</p>
+              <p>Be the first to post an item!</p>
             </div>
           ) : (
             <div className="share-grid">
               {listings.map(item => {
                 const cond = CONDITION_COLORS[item.condition] || CONDITION_COLORS.Good;
+                const isOwner = user?.id && item.userId === user.id;
+                const isClaimed = item.status === 'claimed';
+
                 return (
                   <article
                     key={item.id}
@@ -322,9 +451,14 @@ export default function ShareMarketplacePage() {
                     tabIndex={0}
                     onKeyDown={e => e.key === 'Enter' && setSelectedItem(item)}
                     id={`share-card-${item.id}`}
+                    style={isClaimed ? { opacity: 0.78 } : undefined}
                   >
                     <div className="share-card-img-wrap">
-                      <span className="share-card-emoji"><Icon name={item.emoji || 'package'} /></span>
+                      {item.photo ? (
+                        <img src={item.photo} alt={item.title} className="share-card-img" loading="lazy" />
+                      ) : (
+                        <span className="share-card-emoji"><Icon name={item.emoji || 'package'} /></span>
+                      )}
                       <span className={`share-card-cond-badge badge-tag ${cond.cls}`}>
                         {cond.label}
                       </span>
@@ -333,6 +467,9 @@ export default function ShareMarketplacePage() {
                     <div className="share-card-body">
                       <div style={{ display: 'flex', gap: '0.35rem', marginBottom: '0.4rem', flexWrap: 'wrap' }}>
                         <span className="badge-tag badge-green" style={{ fontSize: '0.7rem' }}>{item.category}</span>
+                        {isClaimed && (
+                          <span className="badge-tag badge-earth" style={{ fontSize: '0.7rem' }}>Claimed</span>
+                        )}
                       </div>
                       <h3 className="share-card-title">{item.title}</h3>
                       <div className="share-card-meta">
@@ -341,16 +478,29 @@ export default function ShareMarketplacePage() {
                         <span><Icon name="map-pin" /> {item.pickup}</span>
                       </div>
                       <div style={{ marginTop: '0.85rem' }}>
-                        <button
-                          className="btn btn-primary"
-                          style={{ fontSize: '0.78rem', padding: '0.4rem 0.75rem', width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleMessagePoster(item);
-                          }}
-                        >
-                          <Icon name="message" /> Message {(item.postedBy || 'Poster').split(' ')[0]}
-                        </button>
+                        {isOwner ? (
+                          <button
+                            className="btn btn-outline"
+                            style={{ fontSize: '0.78rem', padding: '0.4rem 0.75rem', width: '100%' }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedItem(item);
+                            }}
+                          >
+                            Manage Your Listing
+                          </button>
+                        ) : (
+                          <button
+                            className="btn btn-primary"
+                            style={{ fontSize: '0.78rem', padding: '0.4rem 0.75rem', width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleMessagePoster(item);
+                            }}
+                          >
+                            <Icon name="message" /> Message {(item.postedBy || 'Poster').split(' ')[0]}
+                          </button>
+                        )}
                       </div>
                     </div>
                   </article>
@@ -375,8 +525,11 @@ export default function ShareMarketplacePage() {
       {selectedItem && (
         <ItemDetailSheet
           item={selectedItem}
+          currentUserId={user?.id}
           onClose={() => setSelectedItem(null)}
           onMessage={handleMessagePoster}
+          onDelete={handleDeleteItem}
+          onToggleClaim={handleToggleClaim}
         />
       )}
     </main>

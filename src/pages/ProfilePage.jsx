@@ -9,11 +9,15 @@ const MEDAL = [
   <Icon key="bronze" name="award" style={{ color: '#CD7F32' }} />
 ];
 
+const AVATAR_OPTIONS = ['leaf', 'sprout', 'trophy', 'globe', 'flame', 'award'];
+
 export default function ProfilePage() {
   const { user, setUser, leaderboard, addToast } = useApp();
   const [activeTab, setActiveTab] = useState('stats');
   const [editing, setEditing] = useState(false);
   const [formName, setFormName] = useState(user.name || '');
+  const [formHostel, setFormHostel] = useState(user.hostel || '');
+  const [formAvatar, setFormAvatar] = useState(user.avatar || 'leaf');
   const [saving, setSaving] = useState(false);
 
   // Combine live backend leaderboard with user if needed
@@ -35,21 +39,22 @@ export default function ProfilePage() {
     if (!formName.trim()) return;
     setSaving(true);
     try {
-      // Call backend PUT /api/user/profile
-      const res = await api.user.updateProfile({ name: formName.trim() });
+      const payload = {
+        name: formName.trim(),
+        hostel: formHostel.trim() || user.hostel,
+        avatar: formAvatar,
+      };
+      const res = await api.user.updateProfile(payload);
       if (res && res.user) {
         setUser(res.user);
       } else {
-        setUser(prev => ({ ...prev, name: formName.trim() }));
+        setUser(prev => ({ ...prev, ...payload }));
       }
       setEditing(false);
-      addToast('check', 'Profile Updated', 'Your changes have been saved to the server.');
+      addToast('check', 'Profile Updated', 'Your changes have been saved to Neon.');
     } catch (err) {
       console.warn('Backend update failed:', err);
-      // Optimistic update
-      setUser(prev => ({ ...prev, name: formName.trim() }));
-      setEditing(false);
-      addToast('check', 'Profile Updated (Local)', 'Saved locally.');
+      addToast('alert-triangle', 'Update Failed', err.message || 'Could not update profile.');
     } finally {
       setSaving(false);
     }
@@ -83,36 +88,67 @@ export default function ProfilePage() {
               background: 'linear-gradient(135deg,var(--primary),var(--accent))',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               fontSize: '2.5rem', boxShadow: 'var(--shadow-green)', flexShrink: 0,
-            }} aria-hidden="true"><Icon name="leaf" /></div>
+            }} aria-hidden="true"><Icon name={user.avatar || 'leaf'} /></div>
 
             <div style={{ flex: 1 }}>
               {editing ? (
-                <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'center' }}>
-                  <input
-                    id="profile-name-input"
-                    className="form-input"
-                    value={formName}
-                    onChange={e => setFormName(e.target.value)}
-                    placeholder="Your name"
-                    style={{ maxWidth: '240px' }}
-                  />
-
-                  <button
-                    id="profile-save-btn"
-                    className="btn btn-primary btn-sm"
-                    onClick={handleSave}
-                    disabled={saving}
-                  >
-                    {saving ? 'Saving…' : 'Save'}
-                  </button>
-                  <button className="btn btn-ghost btn-sm" onClick={() => setEditing(false)} disabled={saving}>Cancel</button>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                  <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                    <input
+                      id="profile-name-input"
+                      className="form-input"
+                      value={formName}
+                      onChange={e => setFormName(e.target.value)}
+                      placeholder="Your name"
+                      style={{ maxWidth: '220px' }}
+                    />
+                    <input
+                      id="profile-hostel-input"
+                      className="form-input"
+                      value={formHostel}
+                      onChange={e => setFormHostel(e.target.value)}
+                      placeholder="Hostel / Block"
+                      style={{ maxWidth: '220px' }}
+                    />
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                    <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginRight: '0.25rem' }}>Avatar:</span>
+                    {AVATAR_OPTIONS.map(av => (
+                      <button
+                        key={av}
+                        type="button"
+                        onClick={() => setFormAvatar(av)}
+                        className={`btn btn-sm ${formAvatar === av ? 'btn-primary' : 'btn-ghost'}`}
+                        style={{ padding: '0.35rem 0.55rem' }}
+                        aria-label={`Select ${av} avatar`}
+                      >
+                        <Icon name={av} />
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.5rem' }}>
+                    <button
+                      id="profile-save-btn"
+                      className="btn btn-primary btn-sm"
+                      onClick={handleSave}
+                      disabled={saving}
+                    >
+                      {saving ? 'Saving…' : 'Save'}
+                    </button>
+                    <button className="btn btn-ghost btn-sm" onClick={() => setEditing(false)} disabled={saving}>Cancel</button>
+                  </div>
                 </div>
               ) : (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
                   <h2 style={{ marginBottom: '0.3rem' }}>{user.name || 'Your Name'}</h2>
                   <button
                     className="btn btn-ghost btn-sm"
-                    onClick={() => { setFormName(user.name || ''); setEditing(true); }}
+                    onClick={() => {
+                      setFormName(user.name || '');
+                      setFormHostel(user.hostel || '');
+                      setFormAvatar(user.avatar || 'leaf');
+                      setEditing(true);
+                    }}
                     style={{ padding: '0.2rem 0.6rem', fontSize: '0.8rem' }}
                   >
                     <Icon name="edit-2" size={14} /> Edit
@@ -183,7 +219,7 @@ export default function ProfilePage() {
                   <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem', marginTop: '1.5rem', paddingTop: '1.5rem', borderTop: '1px solid var(--border-card)' }}>
                     {[
                       { icon: 'recycle', value: user.recycled || 0, label: 'Items Recycled' },
-                      { icon: 'utensils', value: user.donated || 0, label: 'Meals Shared' },
+                      { icon: 'utensils', value: user.donated || 0, label: 'Items / Meals Shared' },
                       { icon: 'brain', value: `${user.quizScore || 0}%`, label: 'Best Quiz Score' },
                       { icon: 'flame', value: user.streak || 0, label: 'Day Streak' },
                     ].map(s => (
@@ -196,6 +232,27 @@ export default function ProfilePage() {
                       </div>
                     ))}
                   </div>
+                </div>
+
+                <div className="card" style={{ padding: '2rem' }}>
+                  <h3 style={{ marginBottom: '1rem' }}><Icon name="award" /> Achievements &amp; Badges</h3>
+                  {Array.isArray(user.badges) && user.badges.length > 0 ? (
+                    <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+                      {user.badges.map(b => (
+                        <span
+                          key={b}
+                          className="badge-tag badge-green"
+                          style={{ padding: '0.45rem 0.85rem', fontSize: '0.85rem', textTransform: 'capitalize' }}
+                        >
+                          <Icon name="award" /> {b.replace(/-/g, ' ')}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+                      Score 90%+ on the Eco Quiz or keep up your recycling streak to unlock badges!
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
