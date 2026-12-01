@@ -5,16 +5,7 @@
 
 import { request } from './apiClient';
 
-export const DEMO_CREDENTIALS = {
-  username: 'admin',
-  password: 'admin',
-};
-
 export const authService = {
-  getDemoCredentials() {
-    return DEMO_CREDENTIALS;
-  },
-
   async login({ username, password }) {
     return request('/auth/login', {
       method: 'POST',

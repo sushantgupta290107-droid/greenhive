@@ -1,7 +1,6 @@
 import Icon from '../components/Icon';
 import React, { useState } from 'react';
 import api from '../services/api';
-import { DEMO_CREDENTIALS } from '../services/authService';
 
 export default function LoginPage({ onLogin }) {
   const [mode, setMode]         = useState('signin'); // 'signin' | 'signup'
@@ -130,55 +129,6 @@ export default function LoginPage({ onLogin }) {
         </div>
 
         <form onSubmit={handleSubmit} className="login-form" id="login-form" noValidate>
-          {mode === 'signin' && (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '0.65rem 0.85rem',
-                background: 'rgba(46, 125, 50, 0.08)',
-                border: '1px dashed var(--karo-green, #1B5E20)',
-                borderRadius: '8px',
-                marginBottom: '1.25rem',
-                fontSize: '0.82rem',
-              }}
-            >
-              <div>
-                <span style={{ fontWeight: 700, color: 'var(--karo-green, #1B5E20)', display: 'block' }}>
-                  🔑 Demo Credentials
-                </span>
-                <span style={{ color: '#555', fontSize: '0.8rem' }}>
-                  User: <strong style={{ color: '#1B5E20' }}>{DEMO_CREDENTIALS.username}</strong> &bull; Pass: <strong style={{ color: '#1B5E20' }}>{DEMO_CREDENTIALS.password}</strong>
-                </span>
-              </div>
-              <button
-                type="button"
-                id="demo-autofill-btn"
-                onClick={() => {
-                  setUsername(DEMO_CREDENTIALS.username);
-                  setPassword(DEMO_CREDENTIALS.password);
-                  setError('');
-                }}
-                style={{
-                  padding: '0.35rem 0.75rem',
-                  background: 'var(--karo-green, #1B5E20)',
-                  color: '#fff',
-                  border: 'none',
-                  borderRadius: '4px',
-                  fontSize: '0.78rem',
-                  fontWeight: '700',
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                  boxShadow: '0 2px 6px rgba(27,94,32,0.2)',
-                  transition: 'opacity 0.2s',
-                }}
-                title="Fill demo credentials"
-              >
-                Auto-fill
-              </button>
-            </div>
-          )}
           {mode === 'signup' && (
             <>
               <div className="form-group">
@@ -292,6 +242,32 @@ export default function LoginPage({ onLogin }) {
               <><Icon name="log-in" /> {mode === 'signin' ? 'Sign In' : 'Sign Up'}</>
             )}
           </button>
+
+          <p style={{ textAlign: 'center', marginTop: '1rem', fontSize: '0.85rem', color: '#666' }}>
+            {mode === 'signin' ? (
+              <>
+                New to Green Hive?{' '}
+                <button
+                  type="button"
+                  onClick={() => { setMode('signup'); setError(''); }}
+                  style={{ background: 'none', border: 'none', color: 'var(--karo-green, #1B5E20)', fontWeight: 700, cursor: 'pointer', padding: 0 }}
+                >
+                  Create an account
+                </button>
+              </>
+            ) : (
+              <>
+                Already have an account?{' '}
+                <button
+                  type="button"
+                  onClick={() => { setMode('signin'); setError(''); }}
+                  style={{ background: 'none', border: 'none', color: 'var(--karo-green, #1B5E20)', fontWeight: 700, cursor: 'pointer', padding: 0 }}
+                >
+                  Sign in
+                </button>
+              </>
+            )}
+          </p>
         </form>
       </div>
     </div>
