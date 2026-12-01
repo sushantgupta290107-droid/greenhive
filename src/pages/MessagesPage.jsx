@@ -130,11 +130,20 @@ function ThreadList({ threads, onlineUserIds, onSelect, onNewChat }) {
                       {lastMsg
                         ? (
                           <>
-                            {lastMsg.from === 'me' ? <><Icon name="check" size="0.9em" /> You: </> : ''}
+                            {lastMsg.from === 'me' ? (
+                              <>
+                                <Icon
+                                  name="check-check"
+                                  size="0.95em"
+                                  color={lastMsg.seen ? '#2196F3' : 'var(--text-muted)'}
+                                />{' '}
+                                You:{' '}
+                              </>
+                            ) : ''}
                             {lastMsg.attachmentPhoto && !lastMsg.text ? '📷 Photo' : lastMsg.text}
                           </>
                         )
-                        : 'Start the conversation…'}
+                        : 'No messages yet — say hi!'}
                     </p>
                     {hasUnread && (
                       <span className="thread-badge" aria-label={`${t.unreadCount} unread`}>
@@ -157,6 +166,7 @@ function ThreadList({ threads, onlineUserIds, onSelect, onNewChat }) {
 function ChatView({ thread, onBack }) {
   const {
     sendMessage,
+    markRead,
     onlineUserIds,
     typingByThread,
     emitTypingStart,
@@ -179,6 +189,12 @@ function ChatView({ thread, onBack }) {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [(thread.messages || []).length, isTyping]);
+
+  useEffect(() => {
+    if (thread.unreadCount > 0) {
+      markRead(thread.id);
+    }
+  }, [thread.id, thread.unreadCount, markRead]);
 
   useEffect(() => {
     setTimeout(() => inputRef.current?.focus(), 150);
@@ -374,8 +390,16 @@ function ChatView({ thread, onBack }) {
                     </div>
                   )}
                 </div>
-                <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)', marginTop: '0.25rem', padding: '0 0.25rem' }}>
-                  {item.from === 'me' && <><Icon name="check" size="0.85em" /> </>}{formatTime(item.timestamp)}
+                <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)', marginTop: '0.25rem', padding: '0 0.25rem', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                  {formatTime(item.timestamp)}
+                  {item.from === 'me' && (
+                    <Icon
+                      name="check-check"
+                      size="1.05em"
+                      color={item.seen ? '#2196F3' : 'var(--text-muted)'}
+                      aria-label={item.seen ? 'Seen' : 'Sent'}
+                    />
+                  )}
                 </span>
               </div>
             </div>
@@ -599,7 +623,6 @@ export default function MessagesPage() {
       userId: contact.id,
       postedBy: contact.name,
       avatar: contact.avatar,
-      initialMessage: `Hi ${contact.name.split(' ')[0]}! Reaching out via Green Hive.`,
     });
   };
 

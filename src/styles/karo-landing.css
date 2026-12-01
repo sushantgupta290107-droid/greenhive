@@ -13,8 +13,9 @@
   font-family: var(--font-primary);
   color: var(--karo-text-dark);
   background: #ffffff;
-  min-width: 1200px;
-  overflow-x: auto;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
   line-height: 1.5;
 }
 
@@ -784,4 +785,101 @@
   text-align: center;
   color: #666;
   font-size: 0.85rem;
+}
+
+@media (max-width: 900px) {
+  :root {
+    --header-h: 64px;
+  }
+
+  .karo-navbar {
+    padding: 0 4%;
+  }
+
+  .karo-nav-logo {
+    font-size: 1.25rem;
+  }
+
+  .karo-nav-links {
+    display: none !important;
+  }
+
+  .karo-hamburger {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    background: var(--karo-bg-light);
+    border: 1.5px solid var(--karo-green);
+    color: var(--karo-green);
+    border-radius: 8px;
+    width: 36px;
+    height: 36px;
+    font-size: 1.2rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .karo-hero {
+    height: 75vh;
+    min-height: 440px;
+  }
+
+  .karo-hero h1 {
+    font-size: clamp(1.85rem, 7vw, 2.6rem);
+  }
+
+  .karo-section {
+    padding: 56px 5%;
+  }
+
+  .karo-mission {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .karo-mission-text {
+    padding: 56px 6%;
+  }
+
+  .karo-mission-img {
+    min-height: 240px;
+  }
+
+  .karo-sector-grid,
+  .karo-test-grid {
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+  }
+
+  .karo-form {
+    padding: 1.5rem;
+  }
+
+  .karo-form-grid {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
+  .karo-footer {
+    padding: 48px 6% 32px;
+  }
+
+  .karo-footer-grid {
+    gap: 2rem;
+  }
+
+  .grid-2,
+  .grid-3 {
+    grid-template-columns: 1fr !important;
+  }
+
+  .tabs {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .map-style-toggle-container {
+    top: 60px !important;
+    left: 12px !important;
+  }
 }

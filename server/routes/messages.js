@@ -17,13 +17,17 @@ function initialsFromName(name) {
     .toUpperCase();
 }
 
-function formatMessageRow(m, viewerUserId) {
+function formatMessageRow(m, viewerUserId, otherLastReadAt = null) {
+  const isMe = m.sender_id === viewerUserId;
   return {
     id: m.id,
     threadId: m.thread_id,
     senderId: m.sender_id,
     senderName: m.sender_name,
-    from: m.sender_id === viewerUserId ? 'me' : 'other',
+    from: isMe ? 'me' : 'other',
+    seen: isMe
+      ? Boolean(otherLastReadAt && new Date(m.created_at) <= new Date(otherLastReadAt))
+      : true,
     text: m.text,
     attachmentPhoto: m.attachment_photo || null,
     attachmentName: m.attachment_name || null,
@@ -42,7 +46,7 @@ async function buildThreadForUser(threadId, viewerUserId, dbClient = null) {
   const t = threadRows[0];
 
   const { rows: participantRows } = await runQuery(
-    `SELECT tp.user_id, tp.unread_count, u.name, u.avatar, u.role_title
+    `SELECT tp.user_id, tp.unread_count, tp.last_read_at, u.name, u.avatar, u.role_title
      FROM thread_participants tp
      JOIN users u ON u.id = tp.user_id
      WHERE tp.thread_id = $1`,
@@ -53,6 +57,7 @@ async function buildThreadForUser(threadId, viewerUserId, dbClient = null) {
   if (!selfPart) return null;
 
   const otherPart = participantRows.find(p => p.user_id !== viewerUserId);
+  const otherLastReadAt = otherPart?.last_read_at || null;
 
   const participantId = otherPart ? otherPart.user_id : null;
   const participantName = otherPart
@@ -76,9 +81,10 @@ async function buildThreadForUser(threadId, viewerUserId, dbClient = null) {
     participantId,
     participantName,
     participantAvatar,
+    otherLastReadAt,
     unreadCount: Number(selfPart.unread_count) || 0,
     updatedAt: t.updated_at,
-    messages: msgRows.map(m => formatMessageRow(m, viewerUserId)),
+    messages: msgRows.map(m => formatMessageRow(m, viewerUserId, otherLastReadAt)),
   };
 }
 
@@ -188,9 +194,7 @@ router.post('/threads', requireAuth, asyncHandler(async (req, res) => {
   }
 
   const newThreadId = `thread_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-  const msgText =
-    (initialMessage && String(initialMessage).trim()) ||
-    'Hi, I am interested in this item!';
+  const msgText = typeof initialMessage === 'string' ? initialMessage.trim() : '';
 
   await withTransaction(async (client) => {
     await client.query(
@@ -206,30 +210,32 @@ router.post('/threads', requireAuth, asyncHandler(async (req, res) => {
     );
 
     await client.query(
-      `INSERT INTO thread_participants (thread_id, user_id, unread_count)
-       VALUES ($1, $2, 0)`,
+      `INSERT INTO thread_participants (thread_id, user_id, unread_count, last_read_at)
+       VALUES ($1, $2, 0, NOW())`,
       [newThreadId, req.user.id]
     );
 
     if (targetUserId) {
       await client.query(
         `INSERT INTO thread_participants (thread_id, user_id, unread_count)
-         VALUES ($1, $2, 1)`,
-        [newThreadId, targetUserId]
+         VALUES ($1, $2, $3)`,
+        [newThreadId, targetUserId, msgText ? 1 : 0]
       );
     }
 
-    await client.query(
-      `INSERT INTO messages (id, thread_id, sender_id, sender_name, text)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [
-        `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        newThreadId,
-        req.user.id,
-        req.user.name,
-        msgText,
-      ]
-    );
+    if (msgText) {
+      await client.query(
+        `INSERT INTO messages (id, thread_id, sender_id, sender_name, text)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [
+          `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          newThreadId,
+          req.user.id,
+          req.user.name,
+          msgText,
+        ]
+      );
+    }
   });
 
   const io = getIO();
@@ -247,26 +253,27 @@ router.post('/threads', requireAuth, asyncHandler(async (req, res) => {
 router.get('/threads/:threadId/messages', requireAuth, asyncHandler(async (req, res) => {
   const { threadId } = req.params;
   const { rows: partRows } = await query(
-    'SELECT 1 FROM thread_participants WHERE thread_id = $1 AND user_id = $2 LIMIT 1',
-    [threadId, req.user.id]
+    'SELECT user_id, last_read_at FROM thread_participants WHERE thread_id = $1',
+    [threadId]
   );
-  if (partRows.length === 0) {
+  if (!partRows.some(p => p.user_id === req.user.id)) {
     return res.status(403).json({ error: 'You do not have access to this conversation.' });
   }
+  const otherLastReadAt = partRows.find(p => p.user_id !== req.user.id)?.last_read_at || null;
 
   const { rows } = await query(
     'SELECT * FROM messages WHERE thread_id = $1 ORDER BY created_at ASC',
     [threadId]
   );
   return res.json({
-    messages: rows.map(m => formatMessageRow(m, req.user.id)),
+    messages: rows.map(m => formatMessageRow(m, req.user.id, otherLastReadAt)),
   });
 }));
 
 router.post('/threads/:threadId/messages', requireAuth, asyncHandler(async (req, res) => {
   const { threadId } = req.params;
   const { rows: partRows } = await query(
-    'SELECT user_id FROM thread_participants WHERE thread_id = $1',
+    'SELECT user_id, last_read_at FROM thread_participants WHERE thread_id = $1',
     [threadId]
   );
   if (partRows.length === 0) {
@@ -297,6 +304,12 @@ router.post('/threads/:threadId/messages', requireAuth, asyncHandler(async (req,
     await client.query('UPDATE threads SET updated_at = NOW() WHERE id = $1', [threadId]);
     await client.query(
       `UPDATE thread_participants
+       SET unread_count = 0, last_read_at = NOW()
+       WHERE thread_id = $1 AND user_id = $2`,
+      [threadId, req.user.id]
+    );
+    await client.query(
+      `UPDATE thread_participants
        SET unread_count = unread_count + 1
        WHERE thread_id = $1 AND user_id <> $2`,
       [threadId, req.user.id]
@@ -307,29 +320,42 @@ router.post('/threads/:threadId/messages', requireAuth, asyncHandler(async (req,
   // Notify all participants in real time
   for (const p of partRows) {
     if (p.user_id !== req.user.id) {
-      const recipientMsg = formatMessageRow(msgRow, p.user_id);
+      const recipientMsg = formatMessageRow(msgRow, p.user_id, null);
       const recipientThread = await buildThreadForUser(threadId, p.user_id);
       emitToUser(p.user_id, 'message:new', { threadId, message: recipientMsg, thread: recipientThread });
     }
   }
   emitToThread(threadId, 'typing:stop', { threadId, userId: req.user.id });
 
+  const otherLastReadAt = partRows.find(p => p.user_id !== req.user.id)?.last_read_at || null;
   const senderThread = await buildThreadForUser(threadId, req.user.id);
   return res.status(201).json({
-    message: formatMessageRow(msgRow, req.user.id),
+    message: formatMessageRow(msgRow, req.user.id, otherLastReadAt),
     thread: senderThread,
   });
 }));
 
 router.put('/threads/:threadId/read', requireAuth, asyncHandler(async (req, res) => {
   const { threadId } = req.params;
-  await query(
+  const { rows } = await query(
     `UPDATE thread_participants
-     SET unread_count = 0
-     WHERE thread_id = $1 AND user_id = $2`,
+     SET unread_count = 0, last_read_at = NOW()
+     WHERE thread_id = $1 AND user_id = $2
+     RETURNING last_read_at`,
     [threadId, req.user.id]
   );
-  return res.json({ success: true });
+
+  const readAt = rows[0]?.last_read_at || new Date().toISOString();
+  const { rows: otherRows } = await query(
+    'SELECT user_id FROM thread_participants WHERE thread_id = $1 AND user_id <> $2',
+    [threadId, req.user.id]
+  );
+  for (const r of otherRows) {
+    emitToUser(r.user_id, 'thread:read', { threadId, readerId: req.user.id, readAt });
+  }
+  emitToThread(threadId, 'thread:read', { threadId, readerId: req.user.id, readAt });
+
+  return res.json({ success: true, readAt });
 }));
 
 module.exports = router;

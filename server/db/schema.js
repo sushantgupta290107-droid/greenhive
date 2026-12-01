@@ -54,8 +54,11 @@ CREATE TABLE IF NOT EXISTS thread_participants (
   thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   unread_count INTEGER NOT NULL DEFAULT 0,
+  last_read_at TIMESTAMPTZ DEFAULT NULL,
   PRIMARY KEY (thread_id, user_id)
 );
+
+ALTER TABLE thread_participants ADD COLUMN IF NOT EXISTS last_read_at TIMESTAMPTZ DEFAULT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_thread_participants_user ON thread_participants(user_id);
 

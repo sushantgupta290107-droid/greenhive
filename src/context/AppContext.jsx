@@ -202,11 +202,31 @@ export function AppProvider({ children }) {
       });
     };
 
+    const handleThreadRead = ({ threadId, readAt }) => {
+      if (!threadId) return;
+      const readMs = readAt ? new Date(readAt).getTime() : Date.now();
+      setThreads(prev =>
+        prev.map(t => {
+          if (t.id !== threadId) return t;
+          return {
+            ...t,
+            otherLastReadAt: readAt || new Date().toISOString(),
+            messages: (t.messages || []).map(m =>
+              m.from === 'me' && new Date(m.timestamp).getTime() <= readMs
+                ? { ...m, seen: true }
+                : m
+            ),
+          };
+        })
+      );
+    };
+
     socket.on('users:online', handleOnline);
     socket.on('thread:updated', handleThreadUpdated);
     socket.on('message:new', handleMessageNew);
     socket.on('typing:start', handleTypingStart);
     socket.on('typing:stop', handleTypingStop);
+    socket.on('thread:read', handleThreadRead);
 
     return () => {
       socket.off('users:online', handleOnline);
@@ -214,6 +234,7 @@ export function AppProvider({ children }) {
       socket.off('message:new', handleMessageNew);
       socket.off('typing:start', handleTypingStart);
       socket.off('typing:stop', handleTypingStop);
+      socket.off('thread:read', handleThreadRead);
     };
   }, [addToast, markRead]);
 
@@ -235,9 +256,7 @@ export function AppProvider({ children }) {
         recipientId: item.userId || item.recipientId || null,
         recipientName: item.postedBy || 'Community Member',
         recipientAvatar: item.avatar || (item.postedBy ? item.postedBy.slice(0, 2).toUpperCase() : 'CM'),
-        initialMessage:
-          item.initialMessage ||
-          `Hi ${item.postedBy ? item.postedBy.split(' ')[0] : 'there'}! I saw your post for "${item.title || 'this item'}". Is it still available?`,
+        initialMessage: item.initialMessage || null,
       });
 
       const thread = res?.thread || res;
@@ -267,6 +286,7 @@ export function AppProvider({ children }) {
     const optimisticMsg = {
       id: tempId,
       from: 'me',
+      seen: false,
       text: body.text || '',
       attachmentPhoto: body.attachmentPhoto || null,
       attachmentName: body.attachmentName || null,
