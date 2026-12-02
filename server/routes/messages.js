@@ -3,7 +3,7 @@ const { query, withTransaction } = require('../db/pool');
 const { requireAuth } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/errorHandler');
 const { validateImageDataUrl } = require('../utils/userHelpers');
-const { emitToUser, emitToThread, getIO } = require('../socket');
+const { emitToUser, emitToThread, getIO, getOnlineUserIds } = require('../socket');
 
 const router = express.Router();
 
@@ -39,7 +39,11 @@ async function buildThreadForUser(threadId, viewerUserId, dbClient = null) {
   const runQuery = dbClient ? dbClient.query.bind(dbClient) : query;
 
   const { rows: threadRows } = await runQuery(
-    'SELECT * FROM threads WHERE id = $1 LIMIT 1',
+    `SELECT t.*, i.user_id AS item_owner_id
+     FROM threads t
+     LEFT JOIN items i ON i.id = t.item_id
+     WHERE t.id = $1
+     LIMIT 1`,
     [threadId]
   );
   if (threadRows.length === 0) return null;
@@ -60,6 +64,8 @@ async function buildThreadForUser(threadId, viewerUserId, dbClient = null) {
   const otherLastReadAt = otherPart?.last_read_at || null;
 
   const participantId = otherPart ? otherPart.user_id : null;
+  const onlineIds = getOnlineUserIds();
+  const isOnline = Boolean(participantId && onlineIds.includes(participantId));
   const participantName = otherPart
     ? otherPart.name
     : t.external_name || 'Community Member';
@@ -78,9 +84,11 @@ async function buildThreadForUser(threadId, viewerUserId, dbClient = null) {
     id: t.id,
     itemId: t.item_id,
     itemTitle: t.item_title,
+    itemOwnerId: t.item_owner_id || null,
     participantId,
     participantName,
     participantAvatar,
+    isOnline,
     otherLastReadAt,
     unreadCount: Number(selfPart.unread_count) || 0,
     updatedAt: t.updated_at,
@@ -96,14 +104,16 @@ router.get('/contacts', requireAuth, asyncHandler(async (req, res) => {
      ORDER BY (role_title IS NULL) ASC, name ASC`,
     [req.user.id]
   );
+  const onlineIds = getOnlineUserIds();
   const contacts = rows.map(r => ({
     id: r.id,
     name: r.name,
     username: r.username,
     role: r.role || `${r.hostel} Member`,
     avatar: r.avatar && r.avatar.length <= 3 ? r.avatar : initialsFromName(r.name),
+    isOnline: onlineIds.includes(r.id),
   }));
-  return res.json({ contacts });
+  return res.json({ contacts, onlineUserIds: onlineIds });
 }));
 
 router.get('/threads', requireAuth, asyncHandler(async (req, res) => {
@@ -121,7 +131,7 @@ router.get('/threads', requireAuth, asyncHandler(async (req, res) => {
     const built = await buildThreadForUser(r.id, req.user.id);
     if (built) threads.push(built);
   }
-  return res.json({ threads });
+  return res.json({ threads, onlineUserIds: getOnlineUserIds() });
 }));
 
 router.post('/threads', requireAuth, asyncHandler(async (req, res) => {

@@ -92,7 +92,9 @@ function ThreadList({ threads, onlineUserIds, onSelect, onNewChat }) {
           {filtered.map(t => {
             const lastMsg = (t.messages || [])[(t.messages || []).length - 1];
             const hasUnread = t.unreadCount > 0;
-            const isOnline = t.participantId && onlineUserIds.includes(t.participantId);
+            const isOnline = Boolean(
+              t.participantId && (onlineUserIds.includes(t.participantId) || (onlineUserIds.length === 0 && t.isOnline))
+            );
             return (
               <button
                 key={t.id}
@@ -163,8 +165,124 @@ function ThreadList({ threads, onlineUserIds, onSelect, onNewChat }) {
   );
 }
 
+function getSmartQuickReplies(thread, currentUserId) {
+  const msgs = thread.messages || [];
+  const isSeller = Boolean(currentUserId && thread.itemOwnerId && currentUserId === thread.itemOwnerId);
+  const lastMsg = msgs[msgs.length - 1];
+
+  if (!lastMsg) {
+    return isSeller
+      ? [
+          "Hi! Let me know if you'd like to pick this up.",
+          'Still available for pickup!',
+          'Happy to share more details or photos.',
+        ]
+      : [
+          'Hi, is this still available?',
+          'What condition is it in?',
+          'Where and when can I pick it up?',
+        ];
+  }
+
+  const text = (lastMsg.text || '').toLowerCase();
+
+  if (lastMsg.from === 'other') {
+    if (lastMsg.attachmentPhoto) {
+      return [
+        'Thanks for the photo!',
+        'Looks great! When can we meet?',
+        'On my way shortly!',
+      ];
+    }
+    if (/\b(available|still|have it|taken|claimed)\b/.test(text)) {
+      return isSeller
+        ? [
+            "Yes, it's still available!",
+            'Sorry, someone just claimed it.',
+            'Yes! When would you like to pick it up?',
+          ]
+        : [
+            'Great! Where can we meet?',
+            'Can I pick it up today?',
+            'Could you share a quick photo?',
+          ];
+    }
+    if (/\b(where|location|meet|pickup|pick up|block|hostel|place|spot)\b/.test(text)) {
+      return isSeller
+        ? [
+            'We can meet near the library steps.',
+            "I'm at my hostel common room.",
+            'What time works best for you?',
+          ]
+        : [
+            'Library steps works for me!',
+            'I can come to your hostel block.',
+            'Can we meet today around 5 PM?',
+          ];
+    }
+    if (/\b(when|time|today|tomorrow|pm|am|evening|morning|5|reach|coming|omw)\b/.test(text)) {
+      return [
+        'Works for me! See you then.',
+        'Can we shift by 30 minutes?',
+        'Message me once you reach!',
+      ];
+    }
+    if (/\b(photo|pic|picture|image|condition)\b/.test(text)) {
+      return isSeller
+        ? [
+            'Sure, sending a photo now!',
+            "It's in great condition, barely used.",
+            'Let me know if you want to inspect it in person.',
+          ]
+        : [
+            'Thanks! Looks good to me.',
+            'Where can we meet for pickup?',
+            'Can I pick it up today?',
+          ];
+    }
+    if (/\b(thanks|thank you|great|awesome|ok|okay|sure|sounds good|cool|yes)\b/.test(text)) {
+      return isSeller
+        ? [
+            "You're welcome! See you soon.",
+            'Let me know when you arrive.',
+            'Happy to pass it on!',
+          ]
+        : [
+            'See you soon!',
+            "I'll message you when I'm there.",
+            'Thanks again!',
+          ];
+    }
+    return isSeller
+      ? [
+          "Yes, it's available!",
+          'We can meet at the library steps.',
+          'What time works best for you?',
+        ]
+      : [
+          'Sounds good! What time works?',
+          'Where can we meet for pickup?',
+          'Thanks, see you soon!',
+        ];
+  }
+
+  // Last message was sent by me -> suggest helpful follow-ups
+  return isSeller
+    ? [
+        'Let me know what time works.',
+        "I'll hold it for you until today evening.",
+        'Ping me when you are near pickup!',
+      ]
+    : [
+        'I can pick it up today if you are free.',
+        'Let me know a good time & place.',
+        'Could you share a photo of the item?',
+      ];
+}
+
 function ChatView({ thread, onBack }) {
   const {
+    user,
     sendMessage,
     markRead,
     onlineUserIds,
@@ -176,13 +294,17 @@ function ChatView({ thread, onBack }) {
   const [input, setInput] = useState('');
   const [pendingPhoto, setPendingPhoto] = useState(null);
   const [pendingPhotoName, setPendingPhotoName] = useState('');
+  const [lightboxPhoto, setLightboxPhoto] = useState(null);
   const [sendAnim, setSendAnim] = useState(false);
   const bottomRef = useRef(null);
   const inputRef = useRef(null);
   const typingTimer = useRef(null);
   const fileInputRef = useRef(null);
 
-  const isOnline = thread.participantId && onlineUserIds.includes(thread.participantId);
+  const isOnline = Boolean(
+    thread.participantId &&
+      (onlineUserIds.includes(thread.participantId) || (onlineUserIds.length === 0 && thread.isOnline))
+  );
   const typingInfo = typingByThread[thread.id];
   const isTyping = Boolean(typingInfo);
 
@@ -263,13 +385,16 @@ function ChatView({ thread, onBack }) {
     grouped.push({ type: 'msg', ...msg });
   });
 
-  const quickReplies = [
-    'Is this still available?',
-    'Where can we meet?',
-    'Can I pick it up today at 5?',
-    'Sounds great, see you soon!',
-    'Thanks so much!',
-  ];
+  useEffect(() => {
+    if (!lightboxPhoto) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') setLightboxPhoto(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [lightboxPhoto]);
+
+  const quickReplies = getSmartQuickReplies(thread, user?.id);
 
   return (
     <div className="chat-view-full" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: '650px', background: 'var(--bg)' }}>
@@ -374,12 +499,20 @@ function ChatView({ thread, onBack }) {
                     <img
                       src={item.attachmentPhoto}
                       alt={item.attachmentName || 'Shared attachment'}
+                      onClick={() =>
+                        setLightboxPhoto({
+                          src: item.attachmentPhoto,
+                          name: item.attachmentName || 'Shared photo',
+                        })
+                      }
+                      title="Click to view full photo"
                       style={{
                         maxWidth: '260px',
                         maxHeight: '220px',
                         borderRadius: '12px',
                         display: 'block',
                         objectFit: 'cover',
+                        cursor: 'pointer',
                         marginBottom: item.text ? '0.45rem' : 0,
                       }}
                     />
@@ -515,11 +648,69 @@ function ChatView({ thread, onBack }) {
           <Icon name="send" size="1.1rem" />
         </button>
       </form>
+
+      {lightboxPhoto && (
+        <div
+          className="modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Photo preview"
+          onClick={e => e.target === e.currentTarget && setLightboxPhoto(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.85)',
+            zIndex: 3000,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1.25rem',
+            gap: '0.85rem',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', maxWidth: '820px', color: '#fff' }}>
+            <span style={{ fontSize: '0.9rem', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {lightboxPhoto.name}
+            </span>
+            <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center' }}>
+              <a
+                href={lightboxPhoto.src}
+                download={lightboxPhoto.name || 'green-hive-photo.jpg'}
+                className="btn btn-primary btn-sm"
+                style={{ textDecoration: 'none', fontSize: '0.8rem' }}
+              >
+                Download
+              </a>
+              <button
+                type="button"
+                onClick={() => setLightboxPhoto(null)}
+                aria-label="Close photo preview"
+                style={{ background: 'rgba(255,255,255,0.18)', color: '#fff', border: 'none', borderRadius: '50%', width: 34, height: 34, fontSize: '1.1rem', cursor: 'pointer' }}
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+          <img
+            src={lightboxPhoto.src}
+            alt={lightboxPhoto.name}
+            style={{
+              maxWidth: '92vw',
+              maxHeight: '80vh',
+              borderRadius: '12px',
+              objectFit: 'contain',
+              boxShadow: '0 10px 40px rgba(0,0,0,0.5)',
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 }
 
 function NewChatModal({ onClose, onStartChat }) {
+  const { onlineUserIds } = useApp();
   const [contacts, setContacts] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -566,33 +757,54 @@ function NewChatModal({ onClose, onStartChat }) {
             <div style={{ textAlign: 'center', padding: '1.5rem', color: '#666' }}>
               No other community members found yet.
             </div>
-          ) : contacts.map((c, i) => (
-            <div
-              key={c.id || i}
-              onClick={() => onStartChat(c)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.85rem',
-                padding: '0.75rem',
-                border: '1px solid var(--border-card)',
-                borderRadius: '10px',
-                cursor: 'pointer',
-                transition: 'background 0.2s',
-              }}
-              onMouseEnter={e => e.currentTarget.style.background = 'rgba(46,125,50,0.05)'}
-              onMouseLeave={e => e.currentTarget.style.background = '#fff'}
-            >
-              <Avatar initials={c.avatar} size={42} />
-              <div style={{ flex: 1 }}>
-                <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>{c.name}</div>
-                <div style={{ fontSize: '0.78rem', color: 'var(--primary)' }}>{c.role}</div>
+          ) : contacts.map((c, i) => {
+            const cOnline = onlineUserIds.includes(c.id) || (onlineUserIds.length === 0 && c.isOnline);
+            return (
+              <div
+                key={c.id || i}
+                onClick={() => onStartChat(c)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.85rem',
+                  padding: '0.75rem',
+                  border: '1px solid var(--border-card)',
+                  borderRadius: '10px',
+                  cursor: 'pointer',
+                  transition: 'background 0.2s',
+                }}
+                onMouseEnter={e => e.currentTarget.style.background = 'rgba(46,125,50,0.05)'}
+                onMouseLeave={e => e.currentTarget.style.background = '#fff'}
+              >
+                <div style={{ position: 'relative' }}>
+                  <Avatar initials={c.avatar} size={42} />
+                  {cOnline && (
+                    <span
+                      style={{
+                        position: 'absolute',
+                        bottom: 0,
+                        right: 0,
+                        width: 10,
+                        height: 10,
+                        background: '#43A047',
+                        borderRadius: '50%',
+                        border: '2px solid #fff',
+                      }}
+                    />
+                  )}
+                </div>
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>{c.name}</div>
+                  <div style={{ fontSize: '0.78rem', color: cOnline ? '#43A047' : 'var(--primary)' }}>
+                    {cOnline ? 'Online · ' : ''}{c.role}
+                  </div>
+                </div>
+                <button className="btn btn-primary" style={{ fontSize: '0.75rem', padding: '0.35rem 0.75rem' }}>
+                  Chat
+                </button>
               </div>
-              <button className="btn btn-primary" style={{ fontSize: '0.75rem', padding: '0.35rem 0.75rem' }}>
-                Chat
-              </button>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>

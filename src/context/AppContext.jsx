@@ -94,6 +94,9 @@ export function AppProvider({ children }) {
         setThreads(threadsRes);
       } else if (threadsRes && Array.isArray(threadsRes.threads)) {
         setThreads(threadsRes.threads);
+        if (Array.isArray(threadsRes.onlineUserIds)) {
+          setOnlineUserIds(threadsRes.onlineUserIds);
+        }
       }
     } catch (err) {
       console.warn('Backend threads fetch failed:', err.message);
@@ -221,6 +224,11 @@ export function AppProvider({ children }) {
       );
     };
 
+    const handleConnect = () => {
+      socket.emit('presence:get');
+    };
+
+    socket.on('connect', handleConnect);
     socket.on('users:online', handleOnline);
     socket.on('thread:updated', handleThreadUpdated);
     socket.on('message:new', handleMessageNew);
@@ -228,7 +236,12 @@ export function AppProvider({ children }) {
     socket.on('typing:stop', handleTypingStop);
     socket.on('thread:read', handleThreadRead);
 
+    if (socket.connected) {
+      socket.emit('presence:get');
+    }
+
     return () => {
+      socket.off('connect', handleConnect);
       socket.off('users:online', handleOnline);
       socket.off('thread:updated', handleThreadUpdated);
       socket.off('message:new', handleMessageNew);
@@ -236,7 +249,7 @@ export function AppProvider({ children }) {
       socket.off('typing:stop', handleTypingStop);
       socket.off('thread:read', handleThreadRead);
     };
-  }, [addToast, markRead]);
+  }, [addToast, markRead, user?.id]);
 
   // Keep localStorage gh-user synced
   useEffect(() => {

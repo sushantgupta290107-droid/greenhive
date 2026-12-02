@@ -50,7 +50,13 @@ function initSocket(httpServer) {
     socket.join(`user:${userId}`);
 
     userSocketCounts.set(userId, (userSocketCounts.get(userId) || 0) + 1);
-    ioInstance.emit('users:online', getOnlineUserIds());
+    const onlineList = getOnlineUserIds();
+    socket.emit('users:online', onlineList);
+    ioInstance.emit('users:online', onlineList);
+
+    socket.on('presence:get', () => {
+      socket.emit('users:online', getOnlineUserIds());
+    });
 
     try {
       const { rows } = await query(
