@@ -33,3 +33,19 @@ Green Hive is a sustainability platform that brings together waste management, f
    ```bash
    npm run dev
    ```
+
+## Testing, Linting & Production Build
+
+- Run all frontend unit & component tests (Vitest + React Testing Library, `9` test files / `10` tests in `src/test/`, documented in `TEST_CASES.md`):
+  ```bash
+  npm test
+  ```
+- Run ESLint across `src/`:
+  ```bash
+  npm run lint
+  ```
+- Create a code-split production build in `dist/`:
+  ```bash
+  npm run build
+  ```
+

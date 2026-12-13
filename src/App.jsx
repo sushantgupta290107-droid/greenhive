@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { authService } from './services';
 import { disconnectSocket } from './services/socketClient';
@@ -6,17 +6,40 @@ import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import ToastContainer from './components/ToastContainer';
 import ServerWakeBanner from './components/ServerWakeBanner';
-import LoginPage from './pages/LoginPage';
-import HomePage from './pages/HomePage';
-import RecyclingPage from './pages/RecyclingPage';
-import ShareMarketplacePage from './pages/ShareMarketplacePage';
-import LearnPage from './pages/LearnPage';
-import ProfilePage from './pages/ProfilePage';
-import MapPage from './pages/MapPage';
-import MessagesPage from './pages/MessagesPage';
+
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const HomePage = lazy(() => import('./pages/HomePage'));
+const RecyclingPage = lazy(() => import('./pages/RecyclingPage'));
+const MapPage = lazy(() => import('./pages/MapPage'));
+const ShareMarketplacePage = lazy(() => import('./pages/ShareMarketplacePage'));
+const MessagesPage = lazy(() => import('./pages/MessagesPage'));
+const LearnPage = lazy(() => import('./pages/LearnPage'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
+
+function PageLoader() {
+  return (
+    <div style={{ padding: '4rem 1rem', textAlign: 'center', color: 'var(--text-muted, #666)' }} role="status">
+      Loading page…
+    </div>
+  );
+}
+
+function NotFoundPage({ onGoHome }) {
+  return (
+    <main id="main-content" style={{ padding: '5rem 1.5rem', textAlign: 'center' }}>
+      <h1>404 — Page Not Found</h1>
+      <p style={{ margin: '1rem 0 1.5rem', color: 'var(--text-muted, #666)' }}>
+        The page you requested does not exist in Green Hive.
+      </p>
+      <button type="button" className="btn btn-primary" onClick={onGoHome}>
+        Back to Home
+      </button>
+    </main>
+  );
+}
 
 function AppContent() {
-  const { page } = useApp();
+  const { page, subRoute, navigate } = useApp();
 
   const renderPage = () => {
     switch (page) {
@@ -26,9 +49,9 @@ function AppContent() {
       case 'share':     return <ShareMarketplacePage />;
       case 'messages':  return <MessagesPage />;
       case 'learn':     return <LearnPage />;
-      case 'profile':   return <ProfilePage />;
+      case 'profile':   return <ProfilePage initialTab={subRoute} />;
       case 'food':      return <ShareMarketplacePage />;
-      default:          return <HomePage />;
+      default:          return <NotFoundPage onGoHome={() => navigate('home')} />;
     }
   };
 
@@ -46,7 +69,9 @@ function AppContent() {
       <Navbar />
 
       <div className="page-content">
-        {renderPage()}
+        <Suspense fallback={<PageLoader />}>
+          {renderPage()}
+        </Suspense>
       </div>
 
       <Footer />
@@ -71,7 +96,9 @@ export default function App() {
     <>
       <ServerWakeBanner />
       {!isAuthenticated ? (
-        <LoginPage onLogin={() => setIsAuthenticated(true)} />
+        <Suspense fallback={<PageLoader />}>
+          <LoginPage onLogin={() => setIsAuthenticated(true)} />
+        </Suspense>
       ) : (
         <AppProvider>
           <AppContent />

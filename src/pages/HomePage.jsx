@@ -35,12 +35,22 @@ export default function HomePage() {
     return () => clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    if (user?.name && !name) {
+      setName(user.name);
+    }
+  }, [user?.name, name]);
+
   const handleContactSubmit = async (e) => {
     e.preventDefault();
     setSubmitError('');
 
     if (!name.trim() || !email.trim() || !subject.trim()) {
       setSubmitError('Please fill in your name, email, and subject.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setSubmitError('Please enter a valid email address.');
       return;
     }
 
@@ -66,7 +76,7 @@ export default function HomePage() {
   };
 
   return (
-    <main className="karo-page">
+    <main id="main-content" className="karo-page">
       <section className="karo-hero">
         <div className="karo-hero-slider">
           <div className={`karo-hero-slide ${slide === 0 ? 'active' : ''}`} style={{ backgroundImage: 'url(/images/recycling/organic.jpg)' }} />
@@ -83,7 +93,7 @@ export default function HomePage() {
       <section className="karo-ticker-wrap">
         <div className="karo-ticker">
           {[...YOUTH_INSIGHTS, ...YOUTH_INSIGHTS].map((item, i) => (
-            <div className="karo-ticker-item" key={i}>
+            <div className="karo-ticker-item" key={`${item.stat}-${i}`}>
               <span className="karo-ticker-stat">{item.stat}</span>
               <span className="karo-ticker-lbl">{item.insight}</span>
             </div>
@@ -106,15 +116,22 @@ export default function HomePage() {
         <span className="karo-eyebrow">What to do?</span>
         <h2 className="karo-heading">Everything in one place</h2>
         <div className="karo-sector-grid">
-          {SECTORS.map((s, i) => (
-            <div className="karo-sector-card" key={i} onClick={() => navigate(s.route)} style={{ cursor: 'pointer' }}>
+          {SECTORS.map((s) => (
+            <article className="karo-sector-card" key={s.route}>
               <img src={s.img} alt={s.title} className="karo-sector-img" />
               <div className="karo-sector-content">
                 <h3 className="karo-sector-title">{s.title}</h3>
                 <p className="karo-sector-desc">{s.desc}</p>
-                <a href="#" className="karo-link" onClick={(e) => { e.preventDefault(); navigate(s.route); }}>explore <Icon name="arrow-right" /></a>
+                <button
+                  type="button"
+                  className="karo-link"
+                  style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
+                  onClick={() => navigate(s.route)}
+                >
+                  explore <Icon name="arrow-right" />
+                </button>
               </div>
-            </div>
+            </article>
           ))}
         </div>
       </section>
@@ -125,8 +142,8 @@ export default function HomePage() {
             { title: 'Zero E-Waste', desc: 'No broken charger or battery should end up in a regular bin. Proper recycling is our biggest target.' },
             { title: 'Community Help', desc: 'Instead of throwing away old books or clothes, share them with others and help the community.' },
             { title: 'Awareness', desc: 'Teaching everyone that a small effort (like putting plastic in the right bin) can make a huge impact on nature.' }
-          ].map((goal, i) => (
-            <div className="karo-test-card" key={i}>
+          ].map((goal) => (
+            <div className="karo-test-card" key={goal.title}>
               <div style={{ fontSize: '1.5rem', fontWeight: 800, textTransform: 'uppercase', marginBottom: '1rem', color: '#fff' }}>{goal.title}</div>
               <div style={{ fontSize: '1.1rem', lineHeight: '1.6', opacity: 0.9 }}>{goal.desc}</div>
             </div>
@@ -138,7 +155,7 @@ export default function HomePage() {
         <span className="karo-eyebrow">Get in touch</span>
         <h2 className="karo-heading">Contact the team</h2>
 
-        <form className="karo-form" onSubmit={handleContactSubmit}>
+        <form className="karo-form" onSubmit={handleContactSubmit} noValidate>
           {succeeded ? (
             <div style={{ textAlign: 'center', padding: '3rem 0', color: 'var(--karo-green)' }}>
               <Icon name="check-circle" style={{ fontSize: '4rem', marginBottom: '1rem' }} />

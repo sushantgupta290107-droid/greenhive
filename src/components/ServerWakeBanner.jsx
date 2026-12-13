@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Icon from './Icon';
 import { pingServer, subscribeServerStatus, getServerStatus } from '../services/apiClient';
 
@@ -6,6 +6,7 @@ export default function ServerWakeBanner() {
   const [status, setStatus] = useState(() => getServerStatus());
   const [secondsLeft, setSecondsLeft] = useState(30);
   const [justWoke, setJustWoke] = useState(false);
+  const wakeTimerRef = useRef(null);
 
   useEffect(() => {
     const unsub = subscribeServerStatus((next) => {
@@ -15,7 +16,8 @@ export default function ServerWakeBanner() {
         setJustWoke(false);
       } else if (next === 'awake') {
         setJustWoke(true);
-        setTimeout(() => setJustWoke(false), 2500);
+        if (wakeTimerRef.current) clearTimeout(wakeTimerRef.current);
+        wakeTimerRef.current = setTimeout(() => setJustWoke(false), 2500);
       }
     });
 
@@ -39,6 +41,7 @@ export default function ServerWakeBanner() {
     return () => {
       unsub();
       clearTimeout(coldHint);
+      if (wakeTimerRef.current) clearTimeout(wakeTimerRef.current);
     };
   }, []);
 

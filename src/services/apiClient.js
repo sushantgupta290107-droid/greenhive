@@ -16,7 +16,11 @@ function emitServerStatus(status) {
   if (currentServerStatus === status) return;
   currentServerStatus = status;
   statusListeners.forEach(fn => {
-    try { fn(status); } catch (_) {}
+    try {
+      fn(status);
+    } catch (err) {
+      console.warn('Status listener error:', err);
+    }
   });
 }
 
@@ -71,8 +75,6 @@ export async function request(endpoint, options = {}) {
 
   const slowTimer = setTimeout(() => {
     if (currentServerStatus !== 'awake') {
-      emitServerStatus('waking');
-    } else {
       emitServerStatus('waking');
     }
   }, 2500);

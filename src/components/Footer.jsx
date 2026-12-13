@@ -3,7 +3,17 @@ import React from 'react';
 import { useApp } from '../context/AppContext';
 
 export default function Footer() {
-  const { navigate } = useApp();
+  const { navigate, addToast } = useApp();
+
+  const linkBtnStyle = {
+    background: 'none',
+    border: 'none',
+    padding: 0,
+    color: '#aaa',
+    font: 'inherit',
+    cursor: 'pointer',
+    textAlign: 'left',
+  };
 
   return (
     <footer className="karo-footer" role="contentinfo">
@@ -29,7 +39,7 @@ export default function Footer() {
               { label: 'Your Profile', page: 'profile' }
             ].map(l => (
               <li key={l.page}>
-                <a href="#" onClick={(e) => { e.preventDefault(); navigate(l.page); }}>{l.label}</a>
+                <button type="button" style={linkBtnStyle} onClick={() => navigate(l.page)}>{l.label}</button>
               </li>
             ))}
           </ul>
@@ -38,9 +48,27 @@ export default function Footer() {
         <div className="karo-footer-col">
           <h4>other links</h4>
           <ul className="karo-footer-links">
-            {['About Us', 'Our Mission', 'Careers', 'Privacy Policy', 'Terms of Use'].map(item => (
-              <li key={item}>
-                <a href="#" onClick={e => e.preventDefault()}>{item}</a>
+            {[
+              { label: 'About Us', page: 'home' },
+              { label: 'Our Mission', page: 'home' },
+              { label: 'Learn & Quizzes', page: 'learn' },
+              { label: 'Community Rules', info: 'Share items honestly and use campus drop-off points responsibly.' },
+              { label: 'Contact Support', page: 'home' },
+            ].map(item => (
+              <li key={item.label}>
+                <button
+                  type="button"
+                  style={linkBtnStyle}
+                  onClick={() => {
+                    if (item.info) {
+                      addToast('info', item.label, item.info);
+                    } else {
+                      navigate(item.page);
+                    }
+                  }}
+                >
+                  {item.label}
+                </button>
               </li>
             ))}
           </ul>

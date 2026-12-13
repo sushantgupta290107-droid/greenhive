@@ -1,5 +1,5 @@
 import Icon from '../components/Icon';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import api from '../services/api';
 
@@ -11,47 +11,79 @@ const MEDAL = [
 
 const AVATAR_OPTIONS = ['leaf', 'sprout', 'trophy', 'globe', 'flame', 'award'];
 
-export default function ProfilePage() {
-  const { user, setUser, leaderboard, addToast, refreshUserData } = useApp();
-  const [activeTab, setActiveTab] = useState('stats');
+export default function ProfilePage({ initialTab = null }) {
+  const { user, setUser, leaderboard, addToast, refreshUserData, navigate } = useApp();
+  const resolvedInitialTab = initialTab === 'leaderboard' ? 'leaderboard' : 'stats';
+  const [activeTab, setActiveTab] = useState(resolvedInitialTab);
   const [editing, setEditing] = useState(false);
   const [formName, setFormName] = useState(user.name || '');
   const [formHostel, setFormHostel] = useState(user.hostel || '');
   const [formAvatar, setFormAvatar] = useState(user.avatar || 'leaf');
+  const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
   const [pointsHistory, setPointsHistory] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState('');
+  const [boardLoading, setBoardLoading] = useState(false);
 
   useEffect(() => {
+    if (initialTab === 'leaderboard' || initialTab === 'stats') {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab]);
+
+  useEffect(() => {
+    let active = true;
+    setHistoryLoading(true);
+    setHistoryError('');
     refreshUserData();
     api.user.getPointsHistory()
-      .then(list => setPointsHistory(list))
-      .catch(() => {});
+      .then(list => {
+        if (active) setPointsHistory(Array.isArray(list) ? list : []);
+      })
+      .catch(err => {
+        if (active) setHistoryError(err.message || 'Could not load recent activity.');
+      })
+      .finally(() => {
+        if (active) setHistoryLoading(false);
+      });
+    return () => { active = false; };
   }, [refreshUserData, user.points]);
 
   const handleTabChange = (tabId) => {
     setActiveTab(tabId);
+    if (navigate) {
+      navigate(tabId === 'leaderboard' ? 'profile/leaderboard' : 'profile/stats');
+    }
     if (tabId === 'leaderboard') {
-      refreshUserData();
+      setBoardLoading(true);
+      Promise.resolve(refreshUserData()).finally(() => setBoardLoading(false));
     }
   };
 
-  // Combine live backend leaderboard with user if needed
-  const combinedBoard = [...(leaderboard || [])];
-  if (user && user.id) {
-    const existingIndex = combinedBoard.findIndex(u => u.id === user.id || u.id === 'current_user');
-    if (existingIndex === -1) {
-      combinedBoard.push({ ...user, avatar: user.avatar || 'leaf' });
-    } else {
-      combinedBoard[existingIndex] = { ...combinedBoard[existingIndex], ...user };
+  // Combine live backend leaderboard with user if needed (memoized)
+  const sorted = useMemo(() => {
+    const combinedBoard = [...(leaderboard || [])];
+    if (user && user.id) {
+      const existingIndex = combinedBoard.findIndex(u => u.id === user.id || u.id === 'current_user');
+      if (existingIndex === -1) {
+        combinedBoard.push({ ...user, avatar: user.avatar || 'leaf' });
+      } else {
+        combinedBoard[existingIndex] = { ...combinedBoard[existingIndex], ...user };
+      }
     }
-  }
-  const sorted = [...combinedBoard].sort((a, b) => (b.points || 0) - (a.points || 0));
+    return [...combinedBoard].sort((a, b) => (b.points || 0) - (a.points || 0));
+  }, [leaderboard, user]);
 
-  const userRank = sorted.findIndex(u => u.id === user?.id) + 1 || 1;
+  const userRank = useMemo(() => sorted.findIndex(u => u.id === user?.id) + 1 || 1, [sorted, user?.id]);
   const ecoPct = Math.min(100, Math.round(((user?.points || 0) / 500) * 100));
 
   const handleSave = async () => {
-    if (!formName.trim()) return;
+    if (!formName.trim()) {
+      setFormError('Name cannot be empty.');
+      return;
+    }
+    setFormError('');
     setSaving(true);
     try {
       const payload = {
@@ -62,8 +94,13 @@ export default function ProfilePage() {
       const res = await api.user.updateProfile(payload);
       if (res && res.user) {
         setUser(res.user);
+        localStorage.setItem('gh-user', JSON.stringify(res.user));
       } else {
-        setUser(prev => ({ ...prev, ...payload }));
+        setUser(prev => {
+          const next = { ...prev, ...payload };
+          localStorage.setItem('gh-user', JSON.stringify(next));
+          return next;
+        });
       }
       setEditing(false);
       addToast('check', 'Profile Updated', 'Your changes have been saved.');
@@ -141,6 +178,11 @@ export default function ProfilePage() {
                       </button>
                     ))}
                   </div>
+                  {formError && (
+                    <div role="alert" style={{ color: '#c62828', fontSize: '0.84rem', fontWeight: 600 }}>
+                      {formError}
+                    </div>
+                  )}
                   <div style={{ display: 'flex', gap: '0.5rem' }}>
                     <button
                       id="profile-save-btn"
@@ -150,7 +192,7 @@ export default function ProfilePage() {
                     >
                       {saving ? 'Saving…' : 'Save'}
                     </button>
-                    <button className="btn btn-ghost btn-sm" onClick={() => setEditing(false)} disabled={saving}>Cancel</button>
+                    <button className="btn btn-ghost btn-sm" onClick={() => { setEditing(false); setFormError(''); }} disabled={saving}>Cancel</button>
                   </div>
                 </div>
               ) : (
@@ -271,7 +313,11 @@ export default function ProfilePage() {
 
                   <hr style={{ margin: '1.5rem 0', border: 'none', borderTop: '1px solid var(--border-card)' }} />
                   <h4 style={{ marginBottom: '0.75rem', fontSize: '0.95rem' }}><Icon name="clock" /> Recent Eco Points Activity</h4>
-                  {pointsHistory.length === 0 ? (
+                  {historyLoading ? (
+                    <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Loading activity…</p>
+                  ) : historyError ? (
+                    <p role="alert" style={{ color: '#c62828', fontSize: '0.85rem' }}>{historyError}</p>
+                  ) : pointsHistory.length === 0 ? (
                     <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>No activity logged yet.</p>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', maxHeight: '220px', overflowY: 'auto' }}>
@@ -304,9 +350,13 @@ export default function ProfilePage() {
                   <span style={{ fontSize: '0.8rem', opacity: 0.85 }}>{sorted.length} members</span>
                 </div>
 
-                {sorted.length === 0 ? (
+                {boardLoading && sorted.length === 0 ? (
                   <div style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
                     Loading leaderboard from backend…
+                  </div>
+                ) : sorted.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
+                    No leaderboard members found yet.
                   </div>
                 ) : (
                   sorted.map((u, i) => {

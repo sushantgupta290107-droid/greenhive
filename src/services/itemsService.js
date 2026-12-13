@@ -8,7 +8,7 @@ import { request } from './apiClient';
 export const itemsService = {
   async getItems(filters = {}) {
     const cleanParams = Object.fromEntries(
-      Object.entries(filters).filter(([_, v]) => v !== undefined && v !== null && v !== 'All' && v !== '')
+      Object.entries(filters).filter(([, v]) => v !== undefined && v !== null && v !== 'All' && v !== '')
     );
     const queryString = new URLSearchParams(cleanParams).toString();
     const res = await request(`/items${queryString ? `?${queryString}` : ''}`);

@@ -6,6 +6,13 @@ const AppContext = createContext(null);
 
 const today = () => new Date().toISOString().slice(0, 10);
 
+function parseRoute(rawPath) {
+  const cleaned = String(rawPath || '').replace(/^\/+|\/+$/g, '');
+  if (!cleaned) return { page: 'home', subRoute: null };
+  const [first, ...rest] = cleaned.split('/');
+  return { page: first, subRoute: rest.length > 0 ? rest.join('/') : null };
+}
+
 export function AppProvider({ children }) {
   const [user, setUser] = useState(() => {
     try {
@@ -29,10 +36,9 @@ export function AppProvider({ children }) {
 
   const [leaderboard, setLeaderboard] = useState([]);
   const [toasts, setToasts] = useState([]);
-  const [page, setPage] = useState(() => {
-    const path = window.location.pathname.replace('/', '');
-    return path || 'home';
-  });
+  const [routeInfo, setRouteInfo] = useState(() => parseRoute(window.location.pathname));
+  const page = routeInfo.page;
+  const subRoute = routeInfo.subRoute;
 
   const [mealsAvailable, setMealsAvailable] = useState(0);
   const [communityStats, setCommunityStats] = useState({ totalRecycled: 0, totalCo2SavedKg: 0 });
@@ -467,26 +473,27 @@ export function AppProvider({ children }) {
   // ── Browser Navigation ──────────────────────────────────────────────────────
   useEffect(() => {
     const handlePopState = (e) => {
-      if (e.state && e.state.page) {
-        setPage(e.state.page);
+      if (e.state && e.state.route) {
+        setRouteInfo(parseRoute(e.state.route));
       } else {
-        const path = window.location.pathname.replace('/', '');
-        setPage(path || 'home');
+        setRouteInfo(parseRoute(window.location.pathname));
       }
     };
     window.addEventListener('popstate', handlePopState);
-    window.history.replaceState({ page }, '', window.location.pathname);
+    window.history.replaceState({ route: window.location.pathname }, '', window.location.pathname);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [page]);
+  }, []);
 
   const navigate = useCallback((p, replace = false) => {
-    const target = p;
-    setPage(target);
-    const url = target === 'home' ? '/' : `/${target}`;
+    const parsed = parseRoute(p);
+    setRouteInfo(parsed);
+    const url = parsed.page === 'home' && !parsed.subRoute
+      ? '/'
+      : `/${parsed.page}${parsed.subRoute ? `/${parsed.subRoute}` : ''}`;
     if (replace) {
-      window.history.replaceState({ page: target }, '', url);
+      window.history.replaceState({ route: url }, '', url);
     } else {
-      window.history.pushState({ page: target }, '', url);
+      window.history.pushState({ route: url }, '', url);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
@@ -528,7 +535,7 @@ export function AppProvider({ children }) {
       user, setUser,
       leaderboard,
       toasts, addToast, removeToast,
-      page, navigate,
+      page, subRoute, navigate,
       awardPoints,
       unlockBadge,
       incrementRecycled,

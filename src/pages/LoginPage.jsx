@@ -17,16 +17,16 @@ export default function LoginPage({ onLogin }) {
     setError('');
 
     const uname = username.trim();
-    if (!uname) {
-      setError('Please enter a username.');
+    if (uname.length < 2) {
+      setError('Username must be at least 2 characters.');
       return;
     }
-    if (!password) {
-      setError('Please enter your password.');
+    if (password.length < 4) {
+      setError('Password must be at least 4 characters.');
       return;
     }
-    if (mode === 'signup' && !name.trim()) {
-      setError('Please enter your full name.');
+    if (mode === 'signup' && name.trim().length < 2) {
+      setError('Please enter your full name (at least 2 characters).');
       return;
     }
 
