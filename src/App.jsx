@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import { AppProvider, useApp } from './context/AppContext';
 import { authService } from './services';
 import { disconnectSocket } from './services/socketClient';
@@ -77,6 +78,7 @@ export default function App() {
           <AppContent />
         </AppProvider>
       )}
+      <Analytics />
     </>
   );
 }
